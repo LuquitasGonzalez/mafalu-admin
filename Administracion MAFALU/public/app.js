@@ -9,6 +9,7 @@ const state = {
   clients: [],
   repairs: [],
   expensesData: null,
+  finance: null,
   settings: {
     company_name: 'MAFALU',
     default_currency: 'ARS',
@@ -17,8 +18,10 @@ const state = {
   },
   activeWaItem: null,
   activePayItem: null,
+  activeRepairPay: null,
   activeSaleDetailId: null,
   saleClientMode: 'new',
+  salePaymentMode: 'installments',
   auth: {
     auth_enabled: false,
     authenticated: true,
@@ -43,7 +46,8 @@ const REPAIR_STATUS_LABELS = {
 const FREQ_LABELS = {
   weekly: 'Semanal',
   biweekly: 'Quincenal',
-  monthly: 'Mensual'
+  monthly: 'Mensual',
+  single: 'Contado'
 };
 
 function escapeHtml(str) {
@@ -276,7 +280,7 @@ function closeAllModals() {
 }
 
 async function refreshAll() {
-  const [authStatus, dashboard, weekly, sales, clients, repairs, expensesData, settings] = await Promise.all([
+  const [authStatus, dashboard, weekly, sales, clients, repairs, expensesData, financeData, settings] = await Promise.all([
     api('/api/auth/status'),
     api('/api/dashboard'),
     api('/api/weekly'),
@@ -284,6 +288,7 @@ async function refreshAll() {
     api('/api/clients'),
     api('/api/repairs'),
     api('/api/expenses'),
+    api('/api/finance'),
     api('/api/settings')
   ]);
 
@@ -294,6 +299,7 @@ async function refreshAll() {
   state.clients = clients;
   state.repairs = repairs;
   state.expensesData = expensesData;
+  state.finance = financeData;
   state.settings = settings;
 
   renderShellMeta();
@@ -353,12 +359,12 @@ function switchView(viewName) {
   });
 
   const titles = {
-    home: ['Inicio', 'Novedades de hoy, próximos días, cobros, gastos y alertas del taller.'],
+    home: ['Inicio', 'Novedades de hoy, próximos días, cobros, finanzas y alertas del taller.'],
     weekly: ['Cobros de la Semana', 'Clientes a los que hay que recordar el pago de su cuota esta semana.'],
-    sales: ['Ventas en Cuotas', 'Seguimiento completo de maquinarias vendidas y planes de financiación.'],
+    sales: ['Ventas', 'Seguimiento completo de maquinarias vendidas, al contado o en cuotas.'],
     clients: ['Clientes', 'Directorio de panaderías, fábricas de pastas y contactos.'],
-    repairs: ['Taller / Reparaciones', 'Control de ingresos, presupuestos y entrega de máquinas en reparación.'],
-    expenses: ['Gastos y Deudas', 'Control de gastos, fechas de pago y resumen por categoría.'],
+    repairs: ['Taller / Reparaciones', 'Control de ingresos, presupuestos, entregas y cobros del taller.'],
+    expenses: ['Finanzas', 'Control total de ingresos, gastos, deudas y gráficos financieros.'],
     settings: ['Configuración', 'Plantilla de mensajes de WhatsApp, moneda y copias de seguridad.']
   };
   const [t, sub] = titles[viewName] || titles.home;
@@ -367,11 +373,20 @@ function switchView(viewName) {
 
   const btnNewSale = document.getElementById('btn-new-sale-top');
   const btnNewExp = document.getElementById('btn-new-expense-top');
-  if (btnNewSale && btnNewExp) {
+  const btnNewRep = document.getElementById('btn-new-repair-top');
+  if (btnNewSale && btnNewExp && btnNewRep) {
     btnNewSale.hidden = viewName === 'expenses';
     btnNewExp.hidden = !(viewName === 'home' || viewName === 'expenses');
+    btnNewRep.hidden = !(viewName === 'home' || viewName === 'repairs');
+
     btnNewExp.classList.toggle('btn-primary', viewName === 'expenses');
     btnNewExp.classList.toggle('btn-secondary', viewName !== 'expenses');
+
+    btnNewRep.classList.toggle('btn-primary', viewName === 'repairs');
+    btnNewRep.classList.toggle('btn-secondary', viewName !== 'repairs');
+
+    btnNewSale.classList.toggle('btn-primary', viewName !== 'repairs' && viewName !== 'expenses');
+    btnNewSale.classList.toggle('btn-secondary', viewName === 'repairs');
   }
 }
 
@@ -400,21 +415,9 @@ function renderHomeView() {
   const d = state.dashboard;
   if (!d) return;
 
-  const dueTodayCount = d.due_today.length;
   const expAlerts = d.expense_alerts || [];
-  const expDueTodayCount = expAlerts.filter((e) => e.due_date <= d.today).length;
   const delayedCount = d.delayed_repairs.length;
   const readyCount = d.ready_repairs.length;
-  const todayEvents = dueTodayCount + expDueTodayCount + delayedCount + readyCount;
-
-  document.getElementById('home-kpi-today').textContent = String(todayEvents);
-  const todayParts = [];
-  if (dueTodayCount > 0) todayParts.push(`${dueTodayCount} ${dueTodayCount === 1 ? 'cobro hoy' : 'cobros hoy'}`);
-  if (expDueTodayCount > 0) todayParts.push(`${expDueTodayCount} ${expDueTodayCount === 1 ? 'gasto hoy/venc.' : 'gastos hoy/venc.'}`);
-  if (delayedCount > 0) todayParts.push(`${delayedCount} taller +10d`);
-  if (readyCount > 0) todayParts.push(`${readyCount} ${readyCount === 1 ? 'lista' : 'listas'}`);
-  document.getElementById('home-kpi-today-sub').textContent =
-    todayParts.length > 0 ? todayParts.join(' · ') : 'Sin alertas urgentes hoy';
 
   document.getElementById('home-kpi-week-amount').textContent = formatMoneyPair(d.weekly_summary.expected_this_week);
   const pendingWeekCount = d.week_queue.length;
@@ -794,7 +797,7 @@ function renderSalesView() {
                 </td>
                 <td>
                   ${formatMoney(s.total_price, s.currency)}
-                  <div class="muted-small">${s.installments_count} cuotas (${escapeHtml(FREQ_LABELS[s.frequency] || 'Semanal')})</div>
+                  <div class="muted-small">${s.frequency === 'single' ? 'En un pago (Contado)' : `${s.installments_count} cuotas (${escapeHtml(FREQ_LABELS[s.frequency] || 'Semanal')})`}</div>
                 </td>
                 <td>
                   <div class="progress-mini"><div class="progress-mini-fill" style="width:${pct}%"></div></div>
@@ -933,13 +936,28 @@ function renderRepairGalleryCard(r) {
           <span class="muted-small">Presupuesto</span>
           <strong>${r.estimated_cost > 0 ? formatMoney(r.estimated_cost, r.currency) : 'A definir'}</strong>
         </div>
-        <div class="repair-card-actions">
+        ${
+          r.payment_status === 'paid'
+            ? `<div class="repair-pay-badge">
+                <span>✓ Abonado: <strong>${formatMoney(r.paid_amount, r.currency)}</strong> · ${escapeHtml(r.payment_method || 'Efectivo')}${r.payment_method === 'Cheque' && r.cheque_days > 0 ? ` (${r.cheque_days} días)` : ''}</span>
+                <button type="button" class="btn btn-secondary btn-xs" onclick="unpayRepair(${r.id})" title="Marcar como no abonada">Deshacer</button>
+              </div>`
+            : ''
+        }
+        <div class="repair-card-status-row">
           <select class="input-select input-select-compact" onchange="updateRepairStatus(${r.id}, this.value)" aria-label="Cambiar estado">
             ${Object.entries(REPAIR_STATUS_LABELS)
               .map(([val, label]) => `<option value="${val}" ${r.status === val ? 'selected' : ''}>${label}</option>`)
               .join('')}
           </select>
-          <button class="btn btn-primary btn-sm" onclick="openRepairModal(${r.id})">✏️ Actualizar</button>
+        </div>
+        <div class="repair-card-actions">
+          <button class="btn btn-primary btn-sm btn-update-repair" onclick="openRepairModal(${r.id})">✏️ Actualizar</button>
+          ${
+            r.status === 'delivered' && r.payment_status !== 'paid'
+              ? `<button class="btn btn-success btn-sm" onclick="openRepairPayModal(${r.id})">💵 Pago</button>`
+              : ''
+          }
           ${waPhone ? `<a class="btn btn-whatsapp btn-sm" href="https://wa.me/${waPhone}?text=${readyMsg}" target="_blank" rel="noopener" title="Avisar por WhatsApp">💬</a>` : ''}
         </div>
       </div>
@@ -1244,6 +1262,7 @@ window.openNewSaleModal = function openNewSaleModal(preselectedClientId = null) 
     setSaleClientMode('new');
   }
 
+  setSalePaymentMode('installments');
   updateSalePreview();
   openModal('modal-new-sale');
 };
@@ -1261,20 +1280,58 @@ function setSaleClientMode(mode) {
   document.getElementById('sale-existing-client-wrap').hidden = mode !== 'existing';
 }
 
+function setSalePaymentMode(mode) {
+  state.salePaymentMode = mode;
+  const isSingle = mode === 'single';
+  document.querySelectorAll('[data-payment-mode]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.paymentMode === mode);
+  });
+  document.getElementById('sale-down-payment-group').hidden = isSingle;
+  document.getElementById('sale-installments-fields').hidden = isSingle;
+  document.getElementById('sale-finance-top-row').classList.toggle('form-row-2', isSingle);
+  document.getElementById('sale-count').required = !isSingle;
+  document.getElementById('sale-first-due').required = !isSingle;
+  document.getElementById('btn-sale-submit').textContent = isSingle
+    ? 'Guardar Venta Contado'
+    : 'Guardar Venta y Generar Cuotas';
+  updateSalePreview();
+}
+
 function updateSalePreview() {
   const total = Number(document.getElementById('sale-total').value) || 0;
+  const currency = document.getElementById('sale-currency').value;
+  const titleEl = document.getElementById('sale-preview-title');
+  const summaryEl = document.getElementById('sale-preview-summary');
+  const list = document.getElementById('prev-schedule-list');
+
+  if (state.salePaymentMode === 'single') {
+    titleEl.textContent = 'Resumen · Venta en Un Pago';
+    summaryEl.innerHTML = `
+      <div><span>Modalidad:</span> <strong>Pago total al contado</strong></div>
+      <div><span>Total cobrado:</span> <strong>${formatMoney(total, currency)}</strong></div>
+    `;
+    list.innerHTML = total > 0
+      ? '<div class="muted-small">Se registra automáticamente como abonada y suma directo en <strong>Finanzas</strong> sin generar recordatorios de cuotas.</div>'
+      : '<div class="muted-small">Ingresá el precio total de la venta.</div>';
+    return;
+  }
+
+  titleEl.textContent = 'Resumen y Plan de Cuotas';
+  summaryEl.innerHTML = `
+    <div><span>Saldo a financiar:</span> <strong id="prev-financed">$ 0</strong></div>
+    <div><span>Valor estimado por cuota:</span> <strong id="prev-per-installment">$ 0</strong></div>
+  `;
+
   const down = Number(document.getElementById('sale-down-payment').value) || 0;
   const financed = Math.max(0, total - down);
   const count = Math.max(1, parseInt(document.getElementById('sale-count').value, 10) || 1);
   const freq = document.getElementById('sale-frequency').value;
-  const currency = document.getElementById('sale-currency').value;
   const firstDue = document.getElementById('sale-first-due').value || getTodayLocalYMD();
 
   document.getElementById('prev-financed').textContent = formatMoney(financed, currency);
   const perInst = count > 0 ? financed / count : 0;
   document.getElementById('prev-per-installment').textContent = formatMoney(perInst, currency);
 
-  const list = document.getElementById('prev-schedule-list');
   if (financed <= 0) {
     list.innerHTML = '<div class="muted-small">Ingresá el precio total para ver las fechas de cada cuota.</div>';
     return;
@@ -1406,31 +1463,143 @@ window.deleteRepair = async function deleteRepair(repairId) {
   }
 };
 
+function syncRepairPayChequeVisibility() {
+  const method = document.getElementById('repair-pay-method').value;
+  const wrap = document.getElementById('repair-pay-cheque-days-wrap');
+  const daysInput = document.getElementById('repair-pay-cheque-days');
+  const isCheque = method === 'Cheque';
+  wrap.hidden = !isCheque;
+  daysInput.required = isCheque;
+  if (!isCheque) daysInput.value = '';
+}
+
+window.openRepairPayModal = function openRepairPayModal(repairId) {
+  const r = state.repairs.find((x) => x.id === repairId);
+  if (!r) return;
+  state.activeRepairPay = r;
+  document.getElementById('form-repair-pay').reset();
+  document.getElementById('repair-pay-info-box').innerHTML = `
+    <strong>${escapeHtml(r.machine_name)}</strong> · ${escapeHtml(r.client_name)}${r.client_business_name ? ` (${escapeHtml(r.client_business_name)})` : ''}<br />
+    <span class="muted-small">Presupuesto estimado: ${r.estimated_cost > 0 ? formatMoney(r.estimated_cost, r.currency) : 'A definir'}</span>
+  `;
+  document.getElementById('repair-pay-amount').value = r.paid_amount > 0 ? r.paid_amount : (r.estimated_cost > 0 ? r.estimated_cost : '');
+  document.getElementById('repair-pay-date').value = r.paid_date || state.weekly?.today || getTodayLocalYMD();
+  document.getElementById('repair-pay-method').value = r.payment_method || 'Efectivo';
+  document.getElementById('repair-pay-cheque-days').value = r.cheque_days > 0 ? String(r.cheque_days) : '';
+  document.getElementById('repair-pay-notes').value = r.payment_notes || '';
+  syncRepairPayChequeVisibility();
+  openModal('modal-repair-pay');
+};
+
+window.unpayRepair = async function unpayRepair(repairId) {
+  if (!confirm('¿Pasar esta reparación a pendiente de cobro?')) return;
+  try {
+    await api(`/api/repairs/${repairId}/unpay`, { method: 'POST', body: '{}' });
+    showToast('Cobro de reparación revertido');
+    await refreshAll();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+};
+
 function renderExpensesView() {
-  const data = state.expensesData;
-  if (!data) return;
-  const { expenses, summary, today } = data;
+  const fin = state.finance;
+  if (!fin) return;
+  const { summary, movements, today } = fin;
+
+  // 4 Finanzas KPIs
+  document.getElementById('fin-kpi-income').textContent = formatMoneyPair(summary.income_total);
+  document.getElementById('fin-kpi-income-sub').textContent =
+    `Este mes: ${formatMoneyPair(summary.income_this_month)}`;
+
+  document.getElementById('exp-kpi-month').textContent = formatMoneyPair(summary.expense_paid_total);
+  document.getElementById('exp-kpi-month-sub').textContent =
+    `Este mes: ${formatMoneyPair(summary.expense_paid_this_month)}`;
+
+  document.getElementById('fin-kpi-net').textContent = formatMoneyPair(summary.net_total);
+  document.getElementById('fin-kpi-net-sub').textContent =
+    `Este mes: ${formatMoneyPair(summary.net_this_month)}`;
 
   document.getElementById('exp-kpi-pending').textContent = formatMoneyPair(summary.pending_totals);
   document.getElementById('exp-kpi-pending-sub').textContent =
-    `${summary.pending_count} ${summary.pending_count === 1 ? 'gasto pendiente' : 'gastos pendientes'}`;
+    summary.due_soon_count > 0
+      ? `${summary.pending_count} pendiente(s) · ${summary.due_soon_count} vencen pronto`
+      : `${summary.pending_count} pendiente(s) de pago`;
 
-  document.getElementById('exp-kpi-soon').textContent = formatMoneyPair(summary.due_soon_totals);
-  document.getElementById('exp-kpi-soon-sub').textContent =
-    `${summary.due_soon_count} ${summary.due_soon_count === 1 ? 'vencido o próximo' : 'vencidos o próximos'}`;
+  // 6-Month Ingresos vs. Gastos Bar Chart
+  const chartEl = document.getElementById('finance-monthly-chart');
+  const series = summary.monthly_series || [];
+  const maxVal = Math.max(
+    1,
+    ...series.flatMap((m) => [Number(m.income_ars || 0), Number(m.expense_ars || 0)])
+  );
+  chartEl.innerHTML = `
+    <div class="chart-bars-wrap">
+      ${series
+        .map((m) => {
+          const incPct = m.income_ars > 0 ? Math.max(6, Math.round((m.income_ars / maxVal) * 100)) : 2;
+          const expPct = m.expense_ars > 0 ? Math.max(6, Math.round((m.expense_ars / maxVal) * 100)) : 2;
+          const net = Number(m.income_ars || 0) - Number(m.expense_ars || 0);
+          return `
+            <div class="chart-month-col" title="${escapeHtml(m.label)}: Ingresos ${formatMoney(m.income_ars, 'ARS')} · Gastos ${formatMoney(m.expense_ars, 'ARS')}">
+              <div class="chart-bars-pair">
+                <div class="chart-bar-col">
+                  <div class="chart-bar chart-bar-income" style="height:${incPct}%"></div>
+                </div>
+                <div class="chart-bar-col">
+                  <div class="chart-bar chart-bar-expense" style="height:${expPct}%"></div>
+                </div>
+              </div>
+              <div class="chart-month-label">${escapeHtml(m.label)}</div>
+              <div class="chart-month-net ${net >= 0 ? 'text-success' : 'text-danger'}">
+                ${net === 0 ? '$ 0' : `${net > 0 ? '+' : '-'}${formatMoney(Math.abs(net), 'ARS')}`}
+              </div>
+            </div>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
 
-  document.getElementById('exp-kpi-month').textContent = formatMoneyPair(summary.paid_this_month_totals);
-  document.getElementById('exp-kpi-month-sub').textContent =
-    `${summary.paid_this_month_count} ${summary.paid_this_month_count === 1 ? 'pago realizado' : 'pagos realizados'}`;
+  // Income Breakdown by Source
+  const incBreakEl = document.getElementById('finance-income-breakdown');
+  const incSources = summary.income_by_source || [];
+  if (incSources.length === 0) {
+    incBreakEl.innerHTML = `<div class="muted-small">Todavía no hay ingresos cobrados registrados.</div>`;
+  } else {
+    const maxInc = Math.max(1, ...incSources.map((s) => s.total_ars));
+    const totalInc = incSources.reduce((acc, s) => acc + s.total_ars, 0);
+    incBreakEl.innerHTML = incSources
+      .map((s) => {
+        const pct = totalInc > 0 ? Math.round((s.total_ars / totalInc) * 100) : 0;
+        const barWidth = Math.max(6, Math.round((s.total_ars / maxInc) * 100));
+        return `
+          <div class="breakdown-item">
+            <div class="breakdown-top">
+              <strong>${escapeHtml(s.source)}</strong>
+              <span class="breakdown-amount text-success">${formatMoneyPair({ ARS: s.total_ars, USD: s.total_usd })}</span>
+            </div>
+            <div class="breakdown-bar-bg">
+              <div class="breakdown-bar-fill breakdown-bar-income" style="width:${barWidth}%"></div>
+            </div>
+            <div class="breakdown-meta muted-small">
+              <span>${s.count} ${s.count === 1 ? 'cobro' : 'cobros'}${totalInc > 0 ? ` · ${pct}%` : ''}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
 
-  // Category Breakdown ("Resumen Gastos")
+  // Expenses Breakdown by Category
   const breakdownEl = document.getElementById('expenses-breakdown');
-  if (summary.by_category.length === 0) {
+  const expCats = summary.expenses_by_category || [];
+  if (expCats.length === 0) {
     breakdownEl.innerHTML = `<div class="muted-small">Cargá gastos para ver en qué categorías se va el dinero.</div>`;
   } else {
-    const maxArs = Math.max(1, ...summary.by_category.map((c) => c.total_ars));
-    const totalAllArs = summary.by_category.reduce((acc, c) => acc + c.total_ars, 0);
-    breakdownEl.innerHTML = summary.by_category
+    const maxArs = Math.max(1, ...expCats.map((c) => c.total_ars));
+    const totalAllArs = expCats.reduce((acc, c) => acc + c.total_ars, 0);
+    breakdownEl.innerHTML = expCats
       .map((c) => {
         const pct = totalAllArs > 0 ? Math.round((c.total_ars / totalAllArs) * 100) : 0;
         const barWidth = Math.max(6, Math.round((c.total_ars / maxArs) * 100));
@@ -1453,24 +1622,28 @@ function renderExpensesView() {
       .join('');
   }
 
-  // Filter & render expenses table
+  // Filter & render unified Movements table (Ingresos + Gastos)
   const catFilter = document.getElementById('expenses-category-filter').value;
   const query = document.getElementById('expenses-search').value.trim().toLowerCase();
 
-  let list = expenses.filter((e) => {
-    if (state.expensesFilter === 'pending') return e.status === 'pending';
-    if (state.expensesFilter === 'soon') return e.is_due_soon;
-    if (state.expensesFilter === 'paid') return e.status === 'paid';
+  let list = (movements || []).filter((m) => {
+    if (state.expensesFilter === 'income') return m.kind === 'income';
+    if (state.expensesFilter === 'expense') return m.kind === 'expense';
+    if (state.expensesFilter === 'pending') return m.kind === 'expense' && m.status === 'pending';
+    if (state.expensesFilter === 'paid') return m.status === 'paid';
     return true;
   });
 
   if (catFilter !== 'all') {
-    list = list.filter((e) => e.category === catFilter);
+    list = list.filter((m) => {
+      if (catFilter === 'Ventas / Cuotas') return m.category === 'Ventas' || m.category === 'Ventas / Cuotas';
+      return m.category === catFilter;
+    });
   }
 
   if (query) {
-    list = list.filter((e) =>
-      [e.description, e.supplier, e.category, e.notes].join(' ').toLowerCase().includes(query)
+    list = list.filter((m) =>
+      [m.title, m.subtitle, m.category, m.payment_method].join(' ').toLowerCase().includes(query)
     );
   }
 
@@ -1478,9 +1651,9 @@ function renderExpensesView() {
   if (list.length === 0) {
     listEl.innerHTML = `
       <div class="empty-state">
-        <div class="empty-state-icon">💸</div>
-        <h3>No hay gastos en esta vista</h3>
-        <p>Cargá tus gastos, servicios, compras de repuestos o deudas para llevar el control.</p>
+        <div class="empty-state-icon">💰</div>
+        <h3>No hay movimientos en esta vista</h3>
+        <p>Las ventas, cuotas cobradas, reparaciones abonadas y gastos cargados aparecen aquí automáticamente.</p>
         <button class="btn btn-primary" onclick="openExpenseModal()">+ Nuevo Gasto</button>
       </div>
     `;
@@ -1491,75 +1664,135 @@ function renderExpensesView() {
     <table>
       <thead>
         <tr>
-          <th>Concepto / Proveedor</th>
-          <th>Categoría</th>
-          <th>Vencimiento / Pago</th>
-          <th>Estado</th>
+          <th>Concepto / Cliente o Proveedor</th>
+          <th>Tipo / Categoría</th>
+          <th>Fecha</th>
+          <th>Estado / Medio</th>
           <th>Monto</th>
           <th></th>
         </tr>
       </thead>
       <tbody>
         ${list
-          .map((e) => `
-            <tr>
-              <td>
-                <strong>${escapeHtml(e.description)}</strong>
-                ${e.supplier ? `<div class="muted-small">${escapeHtml(e.supplier)}</div>` : ''}
-                ${e.notes ? `<div class="muted-small">${escapeHtml(e.notes)}</div>` : ''}
-              </td>
-              <td><span class="badge badge-neutral">${escapeHtml(e.category)}</span></td>
-              <td>
-                ${formatDateAR(e.due_date)}
-                ${e.expense_date !== e.due_date ? `<div class="muted-small">Cargado: ${formatDateShort(e.expense_date)}</div>` : ''}
-              </td>
-              <td>
-                ${renderExpenseDueBadge(e, today)}
-                ${e.status === 'paid' && e.payment_method ? `<div class="muted-small">${escapeHtml(e.payment_method)}</div>` : ''}
-              </td>
-              <td><strong>${formatMoney(e.amount, e.currency)}</strong></td>
-              <td>
-                <div class="card-actions">
+          .map((m) => {
+            const isIncome = m.kind === 'income';
+            const statusHtml = isIncome
+              ? `<span class="badge badge-success">Ingreso cobrado</span>`
+              : renderExpenseDueBadge(
+                  { status: m.status, due_date: m.due_date || m.date, paid_date: m.paid_date, expense_date: m.expense_date || m.date },
+                  today
+                );
+            const actionsHtml = m.editable
+              ? isIncome
+                ? `<button class="btn btn-secondary btn-sm" onclick="openExpenseModal(${m.raw_id}, 'income')">Editar</button>`
+                : `
                   ${
-                    e.status === 'pending'
-                      ? `<button class="btn btn-success btn-sm" onclick="payExpenseQuick(${e.id})">✓ Pagar</button>`
-                      : `<button class="btn btn-secondary btn-sm" onclick="unpayExpense(${e.id})">Pendiente</button>`
+                    m.status === 'pending'
+                      ? `<button class="btn btn-success btn-sm" onclick="payExpenseQuick(${m.raw_id})">✓ Pagar</button>`
+                      : `<button class="btn btn-secondary btn-sm" onclick="unpayExpense(${m.raw_id})">Pendiente</button>`
                   }
-                  <button class="btn btn-secondary btn-sm" onclick="openExpenseModal(${e.id})">Editar</button>
-                </div>
-              </td>
-            </tr>
-          `)
+                  <button class="btn btn-secondary btn-sm" onclick="openExpenseModal(${m.raw_id}, 'expense')">Editar</button>
+                `
+              : `<span class="muted-small">Automático</span>`;
+
+            return `
+              <tr>
+                <td>
+                  <strong>${escapeHtml(m.title)}</strong>
+                  ${m.subtitle ? `<div class="muted-small">${escapeHtml(m.subtitle)}</div>` : ''}
+                </td>
+                <td>
+                  <span class="badge ${isIncome ? 'badge-success' : 'badge-neutral'}">${isIncome ? '↑ Ingreso' : '↓ Gasto'}</span>
+                  <div class="muted-small">${escapeHtml(m.category)}</div>
+                </td>
+                <td>${formatDateAR(m.date)}</td>
+                <td>
+                  ${statusHtml}
+                  ${m.payment_method ? `<div class="muted-small">${escapeHtml(m.payment_method)}</div>` : ''}
+                </td>
+                <td>
+                  <strong class="${isIncome ? 'text-success' : ''}">
+                    ${isIncome ? '+ ' : ''}${formatMoney(m.amount, m.currency)}
+                  </strong>
+                </td>
+                <td>
+                  <div class="card-actions">${actionsHtml}</div>
+                </td>
+              </tr>
+            `;
+          })
           .join('')}
       </tbody>
     </table>
   `;
 }
 
-window.openExpenseModal = function openExpenseModal(expId = null) {
+const EXPENSE_CATEGORIES = [
+  'Repuestos / Insumos',
+  'Servicios',
+  'Alquiler',
+  'Sueldos',
+  'Impuestos / AFIP',
+  'Maquinarias',
+  'Combustible/Camionetas',
+  'Herramientas / Mantenimiento',
+  'Otros'
+];
+
+const INCOME_CATEGORIES = [
+  'Otros ingresos',
+  'Ventas / Cuotas',
+  'Reparaciones',
+  'Seña / Anticipo',
+  'Otros'
+];
+
+window.openExpenseModal = function openExpenseModal(expId = null, defaultType = 'expense') {
   const form = document.getElementById('form-expense');
   form.reset();
   const extra = document.getElementById('exp-edit-extra');
+  let existing = expId && state.expensesData ? state.expensesData.expenses.find((x) => x.id === expId) : null;
+  if (!existing && expId && state.finance?.incomes) {
+    const manualInc = state.finance.incomes.find((x) => x.raw_id === expId);
+    if (manualInc) {
+      existing = {
+        id: manualInc.raw_id,
+        type: 'income',
+        description: manualInc.title,
+        category: manualInc.category,
+        amount: manualInc.amount,
+        supplier: manualInc.subtitle === 'Ingreso adicional' ? '' : manualInc.subtitle,
+        status: 'paid',
+        due_date: manualInc.date,
+        payment_method: manualInc.payment_method
+      };
+    }
+  }
+  const resolvedType = existing?.type || defaultType || 'expense';
+  const isIncome = resolvedType === 'income';
 
-  if (expId && state.expensesData) {
-    const exp = state.expensesData.expenses.find((x) => x.id === expId);
-    if (!exp) return;
-    document.getElementById('modal-expense-title').textContent = 'Editar Gasto / Deuda';
+  document.getElementById('exp-type').value = resolvedType;
+  const catSelect = document.getElementById('exp-category');
+  const cats = isIncome ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  catSelect.innerHTML = cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+
+  if (existing) {
+    document.getElementById('modal-expense-title').textContent = isIncome ? 'Editar Ingreso' : 'Editar Gasto / Deuda';
     document.getElementById('btn-exp-submit').textContent = 'Guardar Cambios';
-    document.getElementById('exp-id').value = String(exp.id);
-    document.getElementById('exp-description').value = exp.description || '';
-    document.getElementById('exp-category').value = exp.category || 'Otros';
-    document.getElementById('exp-amount').value = exp.amount ?? '';
-    document.getElementById('exp-supplier').value = exp.supplier || '';
-    document.getElementById('exp-status').value = exp.status || 'pending';
-    document.getElementById('exp-due-date').value = exp.due_date || '';
-    document.getElementById('exp-method').value = exp.payment_method || 'Transferencia';
+    document.getElementById('exp-id').value = String(existing.id);
+    document.getElementById('exp-description').value = existing.description || '';
+    document.getElementById('exp-category').value = cats.includes(existing.category) ? existing.category : cats[0];
+    document.getElementById('exp-amount').value = existing.amount ?? '';
+    document.getElementById('exp-supplier').value = existing.supplier || '';
+    document.getElementById('exp-status').value = isIncome ? 'paid' : (existing.status || 'pending');
+    document.getElementById('exp-due-date').value = existing.due_date || '';
+    document.getElementById('exp-method').value = existing.payment_method || 'Transferencia';
     extra.hidden = false;
   } else {
-    document.getElementById('modal-expense-title').textContent = 'Nuevo Gasto / Deuda';
-    document.getElementById('btn-exp-submit').textContent = 'Guardar Gasto';
+    document.getElementById('modal-expense-title').textContent = isIncome ? 'Nuevo Ingreso Extra' : 'Nuevo Gasto / Deuda';
+    document.getElementById('btn-exp-submit').textContent = isIncome ? 'Guardar Ingreso' : 'Guardar Gasto';
     document.getElementById('exp-id').value = '';
-    document.getElementById('exp-status').value = 'pending';
+    document.getElementById('exp-status').value = isIncome ? 'paid' : 'pending';
     document.getElementById('exp-due-date').value = '';
     extra.hidden = true;
   }
@@ -1620,9 +1853,11 @@ function setupEvents() {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
   });
 
-  // New Sale & New Expense & Quick Nav Buttons
+  // New Sale & New Expense & New Repair & Quick Nav Buttons
   document.getElementById('btn-new-sale-top').addEventListener('click', () => openNewSaleModal());
-  document.getElementById('btn-new-expense-top').addEventListener('click', () => openExpenseModal());
+  document.getElementById('btn-new-expense-top').addEventListener('click', () => openExpenseModal(null, 'expense'));
+  document.getElementById('btn-new-repair-top').addEventListener('click', () => openRepairModal());
+  document.getElementById('btn-new-income').addEventListener('click', () => openExpenseModal(null, 'income'));
   document.getElementById('btn-home-goto-weekly').addEventListener('click', () => switchView('weekly'));
   document.getElementById('btn-home-goto-expenses').addEventListener('click', () => switchView('expenses'));
   document.getElementById('btn-home-goto-repairs').addEventListener('click', () => switchView('repairs'));
@@ -1694,10 +1929,14 @@ function setupEvents() {
     if (e.key === 'Escape') closeAllModals();
   });
 
-  // Sale wizard client toggle & machine chips
+  // Sale wizard client toggle, payment mode toggle & machine chips
   document.querySelectorAll('[data-client-mode]').forEach((btn) => {
     btn.addEventListener('click', () => setSaleClientMode(btn.dataset.clientMode));
   });
+  document.querySelectorAll('[data-payment-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => setSalePaymentMode(btn.dataset.paymentMode));
+  });
+  document.getElementById('repair-pay-method').addEventListener('change', syncRepairPayChequeVisibility);
   document.querySelectorAll('#machine-quick-chips .chip').forEach((chip) => {
     chip.addEventListener('click', () => {
       document.getElementById('sale-machine-name').value = chip.dataset.machine;
@@ -1713,6 +1952,7 @@ function setupEvents() {
   document.getElementById('form-new-sale').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
+      const isSingle = state.salePaymentMode === 'single';
       const payload = {
         machine_name: document.getElementById('sale-machine-name').value.trim(),
         machine_brand: document.getElementById('sale-brand').value.trim(),
@@ -1721,11 +1961,12 @@ function setupEvents() {
         sale_date: document.getElementById('sale-date').value,
         currency: document.getElementById('sale-currency').value,
         total_price: Number(document.getElementById('sale-total').value),
-        down_payment: Number(document.getElementById('sale-down-payment').value) || 0,
-        installments_count: Number(document.getElementById('sale-count').value),
-        frequency: document.getElementById('sale-frequency').value,
-        first_due_date: document.getElementById('sale-first-due').value,
-        notes: document.getElementById('sale-notes').value.trim()
+        payment_mode: state.salePaymentMode,
+        down_payment: isSingle ? 0 : (Number(document.getElementById('sale-down-payment').value) || 0),
+        installments_count: isSingle ? 1 : Number(document.getElementById('sale-count').value),
+        frequency: isSingle ? 'single' : document.getElementById('sale-frequency').value,
+        first_due_date: isSingle ? document.getElementById('sale-date').value : document.getElementById('sale-first-due').value,
+        notes: isSingle ? '' : document.getElementById('sale-notes').value.trim()
       };
 
       if (state.saleClientMode === 'existing') {
@@ -1743,7 +1984,7 @@ function setupEvents() {
 
       await api('/api/sales', { method: 'POST', body: JSON.stringify(payload) });
       closeAllModals();
-      showToast('Venta cargada y cuotas generadas', 'success');
+      showToast(isSingle ? 'Venta en un pago registrada' : 'Venta cargada y cuotas generadas', 'success');
       await refreshAll();
     } catch (err) {
       showToast(err.message, 'error');
@@ -1883,21 +2124,51 @@ function setupEvents() {
     }
   });
 
-  // Expense form
+  // Repair Payment form
+  document.getElementById('form-repair-pay').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.activeRepairPay) return;
+    try {
+      const method = document.getElementById('repair-pay-method').value;
+      const chequeDays = method === 'Cheque' ? Number(document.getElementById('repair-pay-cheque-days').value) : 0;
+      if (method === 'Cheque' && (!chequeDays || chequeDays < 1)) {
+        throw new Error('Indicá a cuántos días es el cheque.');
+      }
+      await api(`/api/repairs/${state.activeRepairPay.id}/pay`, {
+        method: 'POST',
+        body: JSON.stringify({
+          paid_amount: Number(document.getElementById('repair-pay-amount').value),
+          paid_date: document.getElementById('repair-pay-date').value,
+          payment_method: method,
+          cheque_days: chequeDays,
+          payment_notes: document.getElementById('repair-pay-notes').value.trim()
+        })
+      });
+      closeAllModals();
+      showToast('Pago de reparación registrado en Finanzas', 'success');
+      await refreshAll();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  // Expense / Extra Income form
   document.getElementById('form-expense').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = Number(document.getElementById('exp-id').value);
     const today = state.weekly?.today || getTodayLocalYMD();
     const dueInput = document.getElementById('exp-due-date').value;
+    const type = document.getElementById('exp-type').value || 'expense';
     const existing = id && state.expensesData ? state.expensesData.expenses.find((x) => x.id === id) : null;
 
     const payload = {
+      type,
       description: document.getElementById('exp-description').value.trim(),
       category: document.getElementById('exp-category').value,
       currency: 'ARS',
       amount: Number(document.getElementById('exp-amount').value),
       supplier: document.getElementById('exp-supplier').value.trim(),
-      status: document.getElementById('exp-status').value,
+      status: type === 'income' ? 'paid' : document.getElementById('exp-status').value,
       expense_date: existing ? existing.expense_date : today,
       due_date: dueInput || (existing ? existing.expense_date : today),
       payment_method: document.getElementById('exp-method').value
@@ -1906,10 +2177,10 @@ function setupEvents() {
     try {
       if (id) {
         await api(`/api/expenses/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
-        showToast('Gasto actualizado', 'success');
+        showToast(type === 'income' ? 'Ingreso actualizado' : 'Gasto actualizado', 'success');
       } else {
         await api('/api/expenses', { method: 'POST', body: JSON.stringify(payload) });
-        showToast('Gasto guardado', 'success');
+        showToast(type === 'income' ? 'Ingreso guardado' : 'Gasto guardado', 'success');
       }
       closeAllModals();
       await refreshAll();

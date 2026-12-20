@@ -25,7 +25,7 @@
         </button>
         <button class="nav-item" data-view="sales">
           <span class="nav-icon">🧾</span>
-          <span class="nav-label">Ventas en Cuotas</span>
+          <span class="nav-label">Ventas</span>
         </button>
         <button class="nav-item" data-view="clients">
           <span class="nav-icon">👥</span>
@@ -37,8 +37,8 @@
           <span class="nav-badge badge-neutral" id="badge-repairs-count" hidden>0</span>
         </button>
         <button class="nav-item" data-view="expenses">
-          <span class="nav-icon">💸</span>
-          <span class="nav-label">Gastos</span>
+          <span class="nav-icon">💰</span>
+          <span class="nav-label">Finanzas</span>
           <span class="nav-badge" id="badge-expenses-count" hidden>0</span>
         </button>
         <button class="nav-item" data-view="settings">
@@ -66,6 +66,7 @@
           <p id="view-subtitle">Novedades de hoy, cobros de la semana y alertas del taller.</p>
         </div>
         <div class="topbar-actions">
+          <button class="btn btn-secondary" id="btn-new-repair-top">+ Nueva Reparación</button>
           <button class="btn btn-secondary" id="btn-new-expense-top">+ Nuevo Gasto</button>
           <button class="btn btn-primary" id="btn-new-sale-top">+ Nueva Venta</button>
         </div>
@@ -73,12 +74,7 @@
 
       <!-- VIEW: HOME DASHBOARD -->
       <section id="view-home" class="view-section active">
-        <div class="kpi-grid" id="home-kpi-grid">
-          <div class="kpi-card kpi-highlight">
-            <div class="kpi-label">Novedades de hoy</div>
-            <div class="kpi-value" id="home-kpi-today">0</div>
-            <div class="kpi-sub" id="home-kpi-today-sub">Sin vencimientos ni alertas hoy</div>
-          </div>
+        <div class="kpi-grid kpi-grid-3" id="home-kpi-grid">
           <div class="kpi-card">
             <div class="kpi-label">Cobros de esta semana</div>
             <div class="kpi-value" id="home-kpi-week-amount">$ 0</div>
@@ -104,7 +100,7 @@
             </div>
             <div class="card-actions">
               <button class="btn btn-secondary btn-sm" id="btn-home-goto-weekly">Cobros →</button>
-              <button class="btn btn-secondary btn-sm" id="btn-home-goto-expenses">Gastos →</button>
+              <button class="btn btn-secondary btn-sm" id="btn-home-goto-expenses">Finanzas →</button>
               <button class="btn btn-secondary btn-sm" id="btn-home-goto-repairs">Taller →</button>
             </div>
           </div>
@@ -216,65 +212,97 @@
         </div>
       </section>
 
-      <!-- VIEW: EXPENSES -->
+      <!-- VIEW: FINANZAS (INGRESOS Y GASTOS) -->
       <section id="view-expenses" class="view-section">
-        <div class="kpi-grid kpi-grid-3">
-          <div class="kpi-card kpi-danger">
-            <div class="kpi-label">Por pagar (Deudas)</div>
-            <div class="kpi-value" id="exp-kpi-pending">$ 0</div>
-            <div class="kpi-sub" id="exp-kpi-pending-sub">0 gastos pendientes</div>
+        <div class="kpi-grid">
+          <div class="kpi-card kpi-success">
+            <div class="kpi-label">Ingresos totales</div>
+            <div class="kpi-value" id="fin-kpi-income">$ 0</div>
+            <div class="kpi-sub" id="fin-kpi-income-sub">Este mes: $ 0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Gastos pagados</div>
+            <div class="kpi-value" id="exp-kpi-month">$ 0</div>
+            <div class="kpi-sub" id="exp-kpi-month-sub">Este mes: $ 0</div>
           </div>
           <div class="kpi-card kpi-highlight">
-            <div class="kpi-label">Vencen en próximos 7 días</div>
-            <div class="kpi-value" id="exp-kpi-soon">$ 0</div>
-            <div class="kpi-sub" id="exp-kpi-soon-sub">0 vencidos o próximos</div>
+            <div class="kpi-label">Balance neto</div>
+            <div class="kpi-value" id="fin-kpi-net">$ 0</div>
+            <div class="kpi-sub" id="fin-kpi-net-sub">Este mes: $ 0</div>
           </div>
-          <div class="kpi-card kpi-success">
-            <div class="kpi-label">Pagado este mes</div>
-            <div class="kpi-value" id="exp-kpi-month">$ 0</div>
-            <div class="kpi-sub" id="exp-kpi-month-sub">0 pagos realizados</div>
+          <div class="kpi-card kpi-danger">
+            <div class="kpi-label">Deudas por pagar</div>
+            <div class="kpi-value" id="exp-kpi-pending">$ 0</div>
+            <div class="kpi-sub" id="exp-kpi-pending-sub">0 pendientes</div>
           </div>
         </div>
 
-        <div class="expenses-layout">
-          <div class="panel">
-            <div class="panel-toolbar">
-              <div class="toolbar-left">
-                <div class="segmented">
-                  <button class="seg-btn active" data-exp-filter="all">Todos</button>
-                  <button class="seg-btn" data-exp-filter="pending">Por pagar</button>
-                  <button class="seg-btn" data-exp-filter="soon">Vencidos / Próximos</button>
-                  <button class="seg-btn" data-exp-filter="paid">Pagados</button>
-                </div>
+        <div class="finance-charts-grid">
+          <div class="panel panel-padded">
+            <div class="finance-chart-header">
+              <div>
+                <h2>Ingresos vs. Gastos</h2>
+                <p class="muted-small">Evolución mensual (últimos 6 meses en ARS)</p>
               </div>
-              <div class="toolbar-right toolbar-nowrap">
-                <select id="expenses-category-filter" class="input-select">
-                  <option value="all">Todas las categorías</option>
-                  <option value="Repuestos / Insumos">Repuestos / Insumos</option>
-                  <option value="Servicios">Servicios (Luz, Agua, Gas, Internet)</option>
-                  <option value="Alquiler">Alquiler</option>
-                  <option value="Sueldos">Sueldos</option>
-                  <option value="Impuestos / AFIP">Impuestos / AFIP</option>
-                  <option value="Maquinarias">Maquinarias</option>
-                  <option value="Combustible/Camionetas">Combustible/Camionetas</option>
-                  <option value="Herramientas / Mantenimiento">Herramientas / Mantenimiento</option>
-                  <option value="Otros">Otros</option>
-                </select>
-                <input type="search" class="input-search" id="expenses-search" placeholder="Buscar gasto o proveedor..." />
+              <div class="chart-legend">
+                <span class="legend-item"><span class="legend-dot legend-income"></span> Ingresos</span>
+                <span class="legend-item"><span class="legend-dot legend-expense"></span> Gastos</span>
               </div>
             </div>
-            <div id="expenses-list" class="table-wrap"></div>
+            <div id="finance-monthly-chart" class="finance-monthly-chart"></div>
           </div>
 
           <div class="panel panel-padded">
-            <div class="expenses-breakdown-header">
+            <div class="finance-chart-header">
               <div>
-                <h2>Resumen Gastos</h2>
-                <p class="muted-small">Resumen completo por categoría (pagado + por pagar)</p>
+                <h2>Resumen Finanzas</h2>
+                <p class="muted-small">De dónde ingresa y en qué se gasta el dinero</p>
               </div>
             </div>
-            <div id="expenses-breakdown" class="expenses-breakdown-list"></div>
+            <div class="finance-breakdown-split">
+              <div>
+                <div class="breakdown-section-title">Ingresos por origen</div>
+                <div id="finance-income-breakdown" class="expenses-breakdown-list"></div>
+              </div>
+              <div>
+                <div class="breakdown-section-title">Gastos por categoría</div>
+                <div id="expenses-breakdown" class="expenses-breakdown-list"></div>
+              </div>
+            </div>
           </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-toolbar">
+            <div class="toolbar-left">
+              <div class="segmented">
+                <button class="seg-btn active" data-exp-filter="all">Todos</button>
+                <button class="seg-btn" data-exp-filter="income">Ingresos</button>
+                <button class="seg-btn" data-exp-filter="expense">Gastos</button>
+                <button class="seg-btn" data-exp-filter="pending">Por pagar</button>
+                <button class="seg-btn" data-exp-filter="paid">Pagados</button>
+              </div>
+            </div>
+            <div class="toolbar-right">
+              <select id="expenses-category-filter" class="input-select">
+                <option value="all">Todas las categorías</option>
+                <option value="Ventas / Cuotas">Ventas / Cuotas</option>
+                <option value="Reparaciones">Reparaciones</option>
+                <option value="Repuestos / Insumos">Repuestos / Insumos</option>
+                <option value="Servicios">Servicios (Luz, Agua, Gas, Internet)</option>
+                <option value="Alquiler">Alquiler</option>
+                <option value="Sueldos">Sueldos</option>
+                <option value="Impuestos / AFIP">Impuestos / AFIP</option>
+                <option value="Maquinarias">Maquinarias</option>
+                <option value="Combustible/Camionetas">Combustible/Camionetas</option>
+                <option value="Herramientas / Mantenimiento">Herramientas / Mantenimiento</option>
+                <option value="Otros">Otros</option>
+              </select>
+              <input type="search" class="input-search" id="expenses-search" placeholder="Buscar movimiento..." />
+              <button type="button" class="btn btn-success btn-sm" id="btn-new-income">+ Nuevo Ingreso</button>
+            </div>
+          </div>
+          <div id="expenses-list" class="table-wrap"></div>
         </div>
       </section>
 
@@ -459,8 +487,14 @@
             </div>
 
             <div class="form-section">
-              <h3>3. Financiación y Cuotas</h3>
-              <div class="form-row form-row-3">
+              <div class="section-header-inline">
+                <h3>3. Financiación y Pago</h3>
+                <div class="segmented segmented-sm">
+                  <button type="button" class="seg-btn active" data-payment-mode="installments">En cuotas</button>
+                  <button type="button" class="seg-btn" data-payment-mode="single">En un pago</button>
+                </div>
+              </div>
+              <div class="form-row form-row-3" id="sale-finance-top-row">
                 <div class="form-group">
                   <label for="sale-currency">Moneda</label>
                   <select id="sale-currency">
@@ -472,40 +506,42 @@
                   <label for="sale-total">Precio total *</label>
                   <input type="number" id="sale-total" min="1" step="0.01" placeholder="1800000" required />
                 </div>
-                <div class="form-group">
+                <div class="form-group" id="sale-down-payment-group">
                   <label for="sale-down-payment">Entrega / Seña inicial</label>
                   <input type="number" id="sale-down-payment" min="0" step="0.01" value="0" />
                 </div>
               </div>
-              <div class="form-row form-row-3">
-                <div class="form-group">
-                  <label for="sale-count">Cantidad de cuotas *</label>
-                  <input type="number" id="sale-count" min="1" max="120" value="8" required />
+              <div id="sale-installments-fields">
+                <div class="form-row form-row-3">
+                  <div class="form-group">
+                    <label for="sale-count">Cantidad de cuotas *</label>
+                    <input type="number" id="sale-count" min="1" max="120" value="8" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="sale-frequency">Frecuencia</label>
+                    <select id="sale-frequency">
+                      <option value="weekly" selected>Semanal</option>
+                      <option value="biweekly">Quincenal</option>
+                      <option value="monthly">Mensual</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="sale-first-due">Vencimiento 1ra cuota *</label>
+                    <input type="date" id="sale-first-due" required />
+                  </div>
                 </div>
                 <div class="form-group">
-                  <label for="sale-frequency">Frecuencia</label>
-                  <select id="sale-frequency">
-                    <option value="weekly" selected>Semanal</option>
-                    <option value="biweekly">Quincenal</option>
-                    <option value="monthly">Mensual</option>
-                  </select>
+                  <label for="sale-notes">Observaciones de la venta</label>
+                  <input type="text" id="sale-notes" placeholder="Garantía, envío, condiciones acordadas..." />
                 </div>
-                <div class="form-group">
-                  <label for="sale-first-due">Vencimiento 1ra cuota *</label>
-                  <input type="date" id="sale-first-due" required />
-                </div>
-              </div>
-              <div class="form-group">
-                <label for="sale-notes">Observaciones de la venta</label>
-                <input type="text" id="sale-notes" placeholder="Garantía, envío, condiciones acordadas..." />
               </div>
             </div>
           </div>
 
           <div class="sale-preview-col">
-            <div class="preview-box">
-              <h3>Resumen y Plan de Cuotas</h3>
-              <div class="preview-summary">
+            <div class="preview-box" id="sale-preview-box">
+              <h3 id="sale-preview-title">Resumen y Plan de Cuotas</h3>
+              <div class="preview-summary" id="sale-preview-summary">
                 <div><span>Saldo a financiar:</span> <strong id="prev-financed">$ 0</strong></div>
                 <div><span>Valor estimado por cuota:</span> <strong id="prev-per-installment">$ 0</strong></div>
               </div>
@@ -516,7 +552,7 @@
 
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
-          <button type="submit" class="btn btn-primary">Guardar Venta y Generar Cuotas</button>
+          <button type="submit" class="btn btn-primary" id="btn-sale-submit">Guardar Venta y Generar Cuotas</button>
         </div>
       </form>
     </div>
@@ -711,6 +747,51 @@
     </div>
   </div>
 
+  <!-- MODAL: REPAIR PAYMENT -->
+  <div class="modal-backdrop" id="modal-repair-pay" hidden>
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2>Registrar Pago de Reparación</h2>
+        <button class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <form id="form-repair-pay" class="modal-body form-stack">
+        <div id="repair-pay-info-box" class="info-banner"></div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="repair-pay-amount">Monto abonado *</label>
+            <input type="number" id="repair-pay-amount" step="0.01" min="0.01" required />
+          </div>
+          <div class="form-group">
+            <label for="repair-pay-date">Fecha de cobro *</label>
+            <input type="date" id="repair-pay-date" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="repair-pay-method">Método de pago *</label>
+          <select id="repair-pay-method">
+            <option value="Efectivo">Efectivo</option>
+            <option value="Transferencia">Transferencia</option>
+            <option value="Cheque">Cheque</option>
+            <option value="Mercado Pago">Mercado Pago</option>
+            <option value="Tarjeta">Tarjeta</option>
+          </select>
+        </div>
+        <div class="form-group" id="repair-pay-cheque-days-wrap" hidden>
+          <label for="repair-pay-cheque-days">Plazo del cheque (a cuántos días) *</label>
+          <input type="number" id="repair-pay-cheque-days" min="1" max="365" placeholder="Ej: 30, 45, 60" />
+        </div>
+        <div class="form-group">
+          <label for="repair-pay-notes">Detalle / Comprobante / Banco</label>
+          <input type="text" id="repair-pay-notes" placeholder="Opcional" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-success">✓ Confirmar Pago</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: EXPENSE FORM -->
   <div class="modal-backdrop" id="modal-expense" hidden>
     <div class="modal modal-md">
@@ -720,6 +801,7 @@
       </div>
       <form id="form-expense" class="modal-body form-stack">
         <input type="hidden" id="exp-id" />
+        <input type="hidden" id="exp-type" value="expense" />
         <div class="form-row">
           <div class="form-group">
             <label for="exp-description">Concepto / Detalle *</label>
