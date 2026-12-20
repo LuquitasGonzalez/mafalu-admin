@@ -1,0 +1,13 @@
+{
+  "name": "administracion-mafalu",
+  "version": "1.0.0",
+  "description": "Sistema de gestión de ventas en cuotas, cobros semanales y reparaciones para MAFALU (Maquinaria de Gastronomía, Panificación y Pastas).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

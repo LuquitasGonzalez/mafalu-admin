@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MAFALU · Gestión de Cobros y Ventas</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/logo-mafalu.png" alt="MA-FA-LU" class="brand-logo" />
+      </div>
+
+      <nav class="nav-list" aria-label="Navegación principal">
+        <button class="nav-item active" data-view="home">
+          <span class="nav-icon">🏠</span>
+          <span class="nav-label">Inicio</span>
+        </button>
+        <button class="nav-item" data-view="weekly">
+          <span class="nav-icon">📅</span>
+          <span class="nav-label">Cobros de la Semana</span>
+          <span class="nav-badge" id="badge-weekly-count" hidden>0</span>
+        </button>
+        <button class="nav-item" data-view="sales">
+          <span class="nav-icon">🧾</span>
+          <span class="nav-label">Ventas en Cuotas</span>
+        </button>
+        <button class="nav-item" data-view="clients">
+          <span class="nav-icon">👥</span>
+          <span class="nav-label">Clientes</span>
+        </button>
+        <button class="nav-item" data-view="repairs">
+          <span class="nav-icon">🔧</span>
+          <span class="nav-label">Taller / Reparaciones</span>
+          <span class="nav-badge badge-neutral" id="badge-repairs-count" hidden>0</span>
+        </button>
+        <button class="nav-item" data-view="expenses">
+          <span class="nav-icon">💸</span>
+          <span class="nav-label">Gastos</span>
+          <span class="nav-badge" id="badge-expenses-count" hidden>0</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-icon">⚙️</span>
+          <span class="nav-label">Configuración</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="live-sync-pill" id="live-sync-pill">
+          <span class="live-dot" id="live-sync-dot"></span>
+          <span id="live-sync-text">Sincronizando...</span>
+        </div>
+        <div class="week-pill">
+          <span class="week-pill-label" id="sidebar-today-label">-</span>
+          <span class="week-pill-range" id="sidebar-week-range">-</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="topbar-title-group">
+          <h1 id="view-title">Inicio</h1>
+          <p id="view-subtitle">Novedades de hoy, cobros de la semana y alertas del taller.</p>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-secondary" id="btn-new-expense-top">+ Nuevo Gasto</button>
+          <button class="btn btn-primary" id="btn-new-sale-top">+ Nueva Venta</button>
+        </div>
+      </header>
+
+      <!-- VIEW: HOME DASHBOARD -->
+      <section id="view-home" class="view-section active">
+        <div class="kpi-grid" id="home-kpi-grid">
+          <div class="kpi-card kpi-highlight">
+            <div class="kpi-label">Novedades de hoy</div>
+            <div class="kpi-value" id="home-kpi-today">0</div>
+            <div class="kpi-sub" id="home-kpi-today-sub">Sin vencimientos ni alertas hoy</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Cobros de esta semana</div>
+            <div class="kpi-value" id="home-kpi-week-amount">$ 0</div>
+            <div class="kpi-sub" id="home-kpi-week-sub">0 cuotas por cobrar</div>
+          </div>
+          <div class="kpi-card kpi-warning">
+            <div class="kpi-label">Gastos / Deudas por pagar</div>
+            <div class="kpi-value" id="home-kpi-expenses">$ 0</div>
+            <div class="kpi-sub" id="home-kpi-expenses-sub">0 pendientes</div>
+          </div>
+          <div class="kpi-card kpi-danger">
+            <div class="kpi-label">Taller &gt; 10 días</div>
+            <div class="kpi-value" id="home-kpi-delayed">0</div>
+            <div class="kpi-sub" id="home-kpi-delayed-sub">0 listas para entregar</div>
+          </div>
+        </div>
+
+        <div class="panel home-full-panel">
+          <div class="home-card-header">
+            <div>
+              <h2>Novedades de hoy y próximos días</h2>
+              <p class="muted-small">Cobros actuales, vencimientos de gastos o deudas, alertas del taller y resumen del movimiento.</p>
+            </div>
+            <div class="card-actions">
+              <button class="btn btn-secondary btn-sm" id="btn-home-goto-weekly">Cobros →</button>
+              <button class="btn btn-secondary btn-sm" id="btn-home-goto-expenses">Gastos →</button>
+              <button class="btn btn-secondary btn-sm" id="btn-home-goto-repairs">Taller →</button>
+            </div>
+          </div>
+          <div id="home-activity-feed" class="home-novedades-list"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: WEEKLY COLLECTIONS -->
+      <section id="view-weekly" class="view-section">
+        <div class="kpi-grid">
+          <div class="kpi-card kpi-highlight">
+            <div class="kpi-label">Por avisar esta semana</div>
+            <div class="kpi-value" id="kpi-to-contact">0</div>
+            <div class="kpi-sub" id="kpi-to-contact-sub">0 clientes distintos</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Total a cobrar (semana + vencidas)</div>
+            <div class="kpi-value" id="kpi-expected-week">$ 0</div>
+            <div class="kpi-sub" id="kpi-expected-sub">0 cuotas pendientes</div>
+          </div>
+          <div class="kpi-card kpi-danger">
+            <div class="kpi-label">Cuotas vencidas</div>
+            <div class="kpi-value" id="kpi-overdue-count">0</div>
+            <div class="kpi-sub" id="kpi-overdue-amount">$ 0 atrasado</div>
+          </div>
+          <div class="kpi-card kpi-success">
+            <div class="kpi-label">Cobrado esta semana</div>
+            <div class="kpi-value" id="kpi-collected-week">$ 0</div>
+            <div class="kpi-sub" id="kpi-collected-sub">0 cuotas cobradas</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-toolbar">
+            <div class="segmented" role="tablist">
+              <button class="seg-btn active" data-weekly-tab="queue">Para escribir esta semana</button>
+              <button class="seg-btn" data-weekly-tab="next">Próxima semana</button>
+              <button class="seg-btn" data-weekly-tab="paid">Cobradas esta semana</button>
+              <button class="seg-btn" data-weekly-tab="all">Todas pendientes</button>
+            </div>
+            <div class="toolbar-right">
+              <label class="checkbox-inline" id="wrap-only-unreminded">
+                <input type="checkbox" id="filter-only-unreminded" />
+                <span>Ocultar ya avisados esta semana</span>
+              </label>
+              <input type="search" class="input-search" id="weekly-search" placeholder="Buscar cliente, local o máquina..." />
+            </div>
+          </div>
+
+          <div id="weekly-list" class="cards-list"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: SALES -->
+      <section id="view-sales" class="view-section">
+        <div class="panel">
+          <div class="panel-toolbar">
+            <div class="segmented">
+              <button class="seg-btn active" data-sales-filter="all">Todas</button>
+              <button class="seg-btn" data-sales-filter="active">En curso</button>
+              <button class="seg-btn" data-sales-filter="overdue">Con atraso</button>
+              <button class="seg-btn" data-sales-filter="finished">Finalizadas</button>
+            </div>
+            <div class="toolbar-right">
+              <input type="search" class="input-search" id="sales-search" placeholder="Buscar por cliente o máquina..." />
+            </div>
+          </div>
+          <div id="sales-list" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: CLIENTS -->
+      <section id="view-clients" class="view-section">
+        <div class="panel">
+          <div class="panel-toolbar">
+            <div class="toolbar-left">
+              <button class="btn btn-primary" id="btn-new-client">+ Nuevo Cliente</button>
+            </div>
+            <div class="toolbar-right">
+              <input type="search" class="input-search" id="clients-search" placeholder="Buscar cliente, panadería, teléfono..." />
+            </div>
+          </div>
+          <div id="clients-list" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: REPAIRS -->
+      <section id="view-repairs" class="view-section">
+        <div class="panel">
+          <div class="panel-toolbar">
+            <div class="toolbar-left">
+              <button class="btn btn-primary" id="btn-new-repair">+ Ingresar Reparación</button>
+            </div>
+            <div class="toolbar-right toolbar-nowrap">
+              <select id="repairs-status-filter" class="input-select">
+                <option value="all">Todos los estados</option>
+                <option value="active">Activas (sin entregar)</option>
+                <option value="received">Ingresada</option>
+                <option value="diagnosing">En diagnóstico</option>
+                <option value="quoted">Presupuestada</option>
+                <option value="repairing">En reparación</option>
+                <option value="ready">Lista para entregar</option>
+                <option value="delivered">Entregada</option>
+              </select>
+              <input type="search" class="input-search" id="repairs-search" placeholder="Buscar máquina o cliente..." />
+            </div>
+          </div>
+          <div id="repairs-list" class="repairs-gallery-wrap"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: EXPENSES -->
+      <section id="view-expenses" class="view-section">
+        <div class="kpi-grid kpi-grid-3">
+          <div class="kpi-card kpi-danger">
+            <div class="kpi-label">Por pagar (Deudas)</div>
+            <div class="kpi-value" id="exp-kpi-pending">$ 0</div>
+            <div class="kpi-sub" id="exp-kpi-pending-sub">0 gastos pendientes</div>
+          </div>
+          <div class="kpi-card kpi-highlight">
+            <div class="kpi-label">Vencen en próximos 7 días</div>
+            <div class="kpi-value" id="exp-kpi-soon">$ 0</div>
+            <div class="kpi-sub" id="exp-kpi-soon-sub">0 vencidos o próximos</div>
+          </div>
+          <div class="kpi-card kpi-success">
+            <div class="kpi-label">Pagado este mes</div>
+            <div class="kpi-value" id="exp-kpi-month">$ 0</div>
+            <div class="kpi-sub" id="exp-kpi-month-sub">0 pagos realizados</div>
+          </div>
+        </div>
+
+        <div class="expenses-layout">
+          <div class="panel">
+            <div class="panel-toolbar">
+              <div class="toolbar-left">
+                <div class="segmented">
+                  <button class="seg-btn active" data-exp-filter="all">Todos</button>
+                  <button class="seg-btn" data-exp-filter="pending">Por pagar</button>
+                  <button class="seg-btn" data-exp-filter="soon">Vencidos / Próximos</button>
+                  <button class="seg-btn" data-exp-filter="paid">Pagados</button>
+                </div>
+              </div>
+              <div class="toolbar-right toolbar-nowrap">
+                <select id="expenses-category-filter" class="input-select">
+                  <option value="all">Todas las categorías</option>
+                  <option value="Repuestos / Insumos">Repuestos / Insumos</option>
+                  <option value="Servicios">Servicios (Luz, Agua, Gas, Internet)</option>
+                  <option value="Alquiler">Alquiler</option>
+                  <option value="Sueldos">Sueldos</option>
+                  <option value="Impuestos / AFIP">Impuestos / AFIP</option>
+                  <option value="Maquinarias">Maquinarias</option>
+                  <option value="Combustible/Camionetas">Combustible/Camionetas</option>
+                  <option value="Herramientas / Mantenimiento">Herramientas / Mantenimiento</option>
+                  <option value="Otros">Otros</option>
+                </select>
+                <input type="search" class="input-search" id="expenses-search" placeholder="Buscar gasto o proveedor..." />
+              </div>
+            </div>
+            <div id="expenses-list" class="table-wrap"></div>
+          </div>
+
+          <div class="panel panel-padded">
+            <div class="expenses-breakdown-header">
+              <div>
+                <h2>Resumen Gastos</h2>
+                <p class="muted-small">Resumen completo por categoría (pagado + por pagar)</p>
+              </div>
+            </div>
+            <div id="expenses-breakdown" class="expenses-breakdown-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: SETTINGS -->
+      <section id="view-settings" class="view-section">
+        <div class="settings-grid">
+          <div class="panel panel-padded">
+            <h2>Datos de la Empresa y Recordatorio WhatsApp</h2>
+            <p class="muted">Personalizá el mensaje que se genera automáticamente cuando tocás el botón de WhatsApp en los cobros semanales.</p>
+            <form id="settings-form" class="form-stack">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="set-company-name">Nombre de la empresa</label>
+                  <input type="text" id="set-company-name" required />
+                </div>
+                <div class="form-group">
+                  <label for="set-currency">Moneda por defecto</label>
+                  <select id="set-currency">
+                    <option value="ARS">Pesos Argentinos (ARS $)</option>
+                    <option value="USD">Dólares (USD US$)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="set-template">Plantilla del mensaje de cobro</label>
+                <textarea id="set-template" rows="4" required></textarea>
+                <div class="chips-row" id="template-chips">
+                  <span class="muted-small">Variables disponibles:</span>
+                  <button type="button" class="chip" data-var="{cliente}">{cliente}</button>
+                  <button type="button" class="chip" data-var="{negocio}">{negocio}</button>
+                  <button type="button" class="chip" data-var="{maquina}">{maquina}</button>
+                  <button type="button" class="chip" data-var="{cuota}">{cuota}</button>
+                  <button type="button" class="chip" data-var="{total_cuotas}">{total_cuotas}</button>
+                  <button type="button" class="chip" data-var="{monto}">{monto}</button>
+                  <button type="button" class="chip" data-var="{vencimiento}">{vencimiento}</button>
+                  <button type="button" class="chip" data-var="{estado_vencimiento}">{estado_vencimiento}</button>
+                  <button type="button" class="chip" data-var="{empresa}">{empresa}</button>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Guardar Configuración</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="settings-side-stack">
+            <div class="panel panel-padded">
+              <div class="section-header-row" style="margin-bottom:8px;">
+                <h2 style="margin:0;">Conectar 2da PC y Seguridad</h2>
+                <span class="badge badge-info" id="sync-screens-badge">1 pantalla</span>
+              </div>
+              <p class="muted">Abrí esta dirección en el navegador de la otra PC (en la misma red Wi-Fi o vía Tailscale) y todos los cambios se sincronizan al instante.</p>
+              <div id="network-urls-list" class="network-urls-list"></div>
+
+              <hr class="soft-divider" />
+
+              <div class="section-header-row" style="margin-bottom:8px;">
+                <strong style="font-size:14px;">Inicio de sesión</strong>
+                <span class="badge badge-neutral" id="auth-status-badge">Sin clave</span>
+              </div>
+              <p class="muted-small" id="auth-help-text">Podés activar una clave para pedir inicio de sesión al abrir la app (ideal si probás desde otro lugar o internet).</p>
+              <form id="form-auth-password" class="form-stack" style="margin-top:10px;">
+                <div class="form-group">
+                  <label for="set-auth-password">Nueva clave de acceso (mín. 4 caracteres)</label>
+                  <input type="password" id="set-auth-password" minlength="4" placeholder="Ingresá una clave..." />
+                </div>
+                <div class="card-actions" style="justify-content:flex-start;">
+                  <button type="submit" class="btn btn-primary btn-sm" id="btn-auth-save">🔒 Activar / Cambiar Clave</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-auth-disable" hidden>🔓 Quitar Clave</button>
+                  <button type="button" class="btn btn-danger-outline btn-sm" id="btn-auth-logout" hidden>Cerrar sesión</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel panel-padded">
+              <h2>Respaldo y Datos de Prueba</h2>
+              <p class="muted">Descargá o restaurá una copia de seguridad completa de clientes, ventas, cuotas, gastos y reparaciones en formato JSON.</p>
+              <div class="stack-buttons">
+                <button class="btn btn-secondary" id="btn-export-data">⬇ Descargar Respaldo (JSON)</button>
+                <button class="btn btn-secondary" id="btn-import-data">⬆ Importar Respaldo (JSON)</button>
+                <input type="file" id="import-file-input" accept=".json,application/json" hidden />
+                <button class="btn btn-secondary" id="btn-seed-demo">✨ Cargar Datos de Ejemplo</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: NEW SALE -->
+  <div class="modal-backdrop" id="modal-new-sale" hidden>
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2>Cargar Nueva Venta en Cuotas</h2>
+        <button class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <form id="form-new-sale" class="modal-body">
+        <div class="sale-wizard-grid">
+          <div class="sale-form-col">
+            <div class="form-section">
+              <div class="section-header-row">
+                <h3>1. Datos del Cliente</h3>
+                <div class="segmented segmented-sm">
+                  <button type="button" class="seg-btn active" data-client-mode="new">Nuevo cliente</button>
+                  <button type="button" class="seg-btn" data-client-mode="existing">Ya registrado</button>
+                </div>
+              </div>
+
+              <div id="sale-existing-client-wrap" hidden>
+                <div class="form-group">
+                  <label for="sale-client-select">Seleccionar cliente *</label>
+                  <select id="sale-client-select"></select>
+                </div>
+              </div>
+
+              <div id="sale-new-client-wrap">
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="sale-client-name">Nombre y apellido *</label>
+                    <input type="text" id="sale-client-name" placeholder="Ej: Martín Gómez" />
+                  </div>
+                  <div class="form-group">
+                    <label for="sale-client-business">Panadería / Local / Empresa</label>
+                    <input type="text" id="sale-client-business" placeholder="Ej: Panadería La Espiga" />
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="sale-client-phone">Teléfono / WhatsApp *</label>
+                    <input type="text" id="sale-client-phone" placeholder="Ej: +54 9 11 4521-8830" />
+                  </div>
+                  <div class="form-group">
+                    <label for="sale-client-address">Localidad / Dirección</label>
+                    <input type="text" id="sale-client-address" placeholder="Ej: Av. San Martín 1420" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-section">
+              <h3>2. Datos de la Máquina</h3>
+              <div class="chips-row" id="machine-quick-chips">
+                <span class="muted-small">Sugerencias:</span>
+                <button type="button" class="chip" data-machine="Amasadora Rápida">Amasadora</button>
+                <button type="button" class="chip" data-machine="Sobadora Pastelera">Sobadora</button>
+                <button type="button" class="chip" data-machine="Horno Rotativo">Horno</button>
+                <button type="button" class="chip" data-machine="Batidora Planetaria">Batidora</button>
+                <button type="button" class="chip" data-machine="Raviolera Automática">Raviolera</button>
+                <button type="button" class="chip" data-machine="Tallarinera Industrial">Tallarinera</button>
+                <button type="button" class="chip" data-machine="Ñoquera Automática">Ñoquera</button>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="sale-machine-name">Máquina / Detalle *</label>
+                  <input type="text" id="sale-machine-name" placeholder="Ej: Amasadora Rápida 50 kg" required />
+                </div>
+                <div class="form-group">
+                  <label for="sale-date">Fecha de venta</label>
+                  <input type="date" id="sale-date" required />
+                </div>
+              </div>
+              <div class="form-row form-row-3">
+                <div class="form-group">
+                  <label for="sale-brand">Marca</label>
+                  <input type="text" id="sale-brand" placeholder="Ej: Argental" />
+                </div>
+                <div class="form-group">
+                  <label for="sale-model">Modelo</label>
+                  <input type="text" id="sale-model" placeholder="Ej: AR-50" />
+                </div>
+                <div class="form-group">
+                  <label for="sale-condition">Estado</label>
+                  <select id="sale-condition">
+                    <option value="Nueva">Nueva</option>
+                    <option value="Usada / Reacondicionada">Usada / Reacondicionada</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-section">
+              <h3>3. Financiación y Cuotas</h3>
+              <div class="form-row form-row-3">
+                <div class="form-group">
+                  <label for="sale-currency">Moneda</label>
+                  <select id="sale-currency">
+                    <option value="ARS">ARS ($)</option>
+                    <option value="USD">USD (US$)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="sale-total">Precio total *</label>
+                  <input type="number" id="sale-total" min="1" step="0.01" placeholder="1800000" required />
+                </div>
+                <div class="form-group">
+                  <label for="sale-down-payment">Entrega / Seña inicial</label>
+                  <input type="number" id="sale-down-payment" min="0" step="0.01" value="0" />
+                </div>
+              </div>
+              <div class="form-row form-row-3">
+                <div class="form-group">
+                  <label for="sale-count">Cantidad de cuotas *</label>
+                  <input type="number" id="sale-count" min="1" max="120" value="8" required />
+                </div>
+                <div class="form-group">
+                  <label for="sale-frequency">Frecuencia</label>
+                  <select id="sale-frequency">
+                    <option value="weekly" selected>Semanal</option>
+                    <option value="biweekly">Quincenal</option>
+                    <option value="monthly">Mensual</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="sale-first-due">Vencimiento 1ra cuota *</label>
+                  <input type="date" id="sale-first-due" required />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="sale-notes">Observaciones de la venta</label>
+                <input type="text" id="sale-notes" placeholder="Garantía, envío, condiciones acordadas..." />
+              </div>
+            </div>
+          </div>
+
+          <div class="sale-preview-col">
+            <div class="preview-box">
+              <h3>Resumen y Plan de Cuotas</h3>
+              <div class="preview-summary">
+                <div><span>Saldo a financiar:</span> <strong id="prev-financed">$ 0</strong></div>
+                <div><span>Valor estimado por cuota:</span> <strong id="prev-per-installment">$ 0</strong></div>
+              </div>
+              <div class="preview-schedule-list" id="prev-schedule-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Venta y Generar Cuotas</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: WHATSAPP REMINDER -->
+  <div class="modal-backdrop" id="modal-whatsapp" hidden>
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2>Recordatorio por WhatsApp</h2>
+        <button class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="wa-recipient-card" id="wa-recipient-info"></div>
+        <div class="form-group">
+          <label for="wa-message-text">Mensaje a enviar</label>
+          <textarea id="wa-message-text" rows="5"></textarea>
+        </div>
+        <div class="wa-actions-hint">
+          Al abrir WhatsApp o copiar el mensaje, la cuota queda marcada como <strong>Recordatorio enviado</strong> esta semana para no escribirle dos veces.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btn-wa-copy">📋 Copiar y marcar avisado</button>
+        <button type="button" class="btn btn-whatsapp" id="btn-wa-open">💬 Abrir WhatsApp y marcar avisado</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: REGISTER PAYMENT -->
+  <div class="modal-backdrop" id="modal-pay" hidden>
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2>Registrar Pago de Cuota</h2>
+        <button class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <form id="form-pay" class="modal-body form-stack">
+        <div id="pay-info-box" class="info-banner"></div>
+        <div class="form-group">
+          <label for="pay-amount">Monto cobrado *</label>
+          <input type="number" id="pay-amount" step="0.01" min="0" required />
+        </div>
+        <div class="form-group">
+          <label for="pay-date">Fecha de cobro *</label>
+          <input type="date" id="pay-date" required />
+        </div>
+        <div class="form-group">
+          <label for="pay-method">Medio de pago</label>
+          <select id="pay-method">
+            <option value="Transferencia">Transferencia</option>
+            <option value="Efectivo">Efectivo</option>
+            <option value="Mercado Pago">Mercado Pago</option>
+            <option value="Echeq / Cheque">Echeq / Cheque</option>
+            <option value="Tarjeta">Tarjeta</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="pay-notes">Nota / Comprobante</label>
+          <input type="text" id="pay-notes" placeholder="Opcional" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-success">✓ Confirmar Pago</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: SALE DETAIL -->
+  <div class="modal-backdrop" id="modal-sale-detail" hidden>
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2 id="detail-sale-title">Detalle de Venta</h2>
+        <button class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <div class="modal-body" id="detail-sale-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger-outline" id="btn-delete-sale">🗑 Eliminar Venta</button>
+        <button type="button" class="btn btn-secondary" data-close-modal>Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CLIENT FORM -->
+  <div class="modal-backdrop" id="modal-client" hidden>
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 id="modal-client-title">Nuevo Cliente</h2>
+        <button class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <form id="form-client" class="modal-body form-stack">
+        <input type="hidden" id="client-id" />
+        <div class="form-group">
+          <label for="client-name">Nombre y apellido *</label>
+          <input type="text" id="client-name" required />
+        </div>
+        <div class="form-group">
+          <label for="client-business">Panadería / Local / Empresa</label>
+          <input type="text" id="client-business" />
+        </div>
+        <div class="form-group">
+          <label for="client-phone">Teléfono / WhatsApp *</label>
+          <input type="text" id="client-phone" required />
+        </div>
+        <div class="form-group">
+          <label for="client-tax">CUIT / DNI</label>
+          <input type="text" id="client-tax" />
+        </div>
+        <div class="form-group">
+          <label for="client-address">Dirección / Localidad</label>
+          <input type="text" id="client-address" />
+        </div>
+        <div class="form-group">
+          <label for="client-notes">Notas</label>
+          <textarea id="client-notes" rows="2"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Cliente</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: REPAIR FORM / LIVE UPDATE -->
+  <div class="modal-backdrop" id="modal-repair" hidden>
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2 id="modal-repair-title">Ingresar Reparación / Service</h2>
+        <button class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <form id="form-repair" class="modal-body form-stack">
+        <input type="hidden" id="repair-id" />
+        <div class="form-row">
+          <div class="form-group">
+            <label for="repair-client-select">Cliente *</label>
+            <select id="repair-client-select" required></select>
+          </div>
+          <div class="form-group">
+            <label for="repair-status">Estado actual</label>
+            <select id="repair-status">
+              <option value="received">Ingresada</option>
+              <option value="diagnosing">En diagnóstico</option>
+              <option value="quoted">Presupuestada</option>
+              <option value="repairing">En reparación</option>
+              <option value="ready">Lista para entregar</option>
+              <option value="delivered">Entregada</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="repair-machine">Máquina *</label>
+            <input type="text" id="repair-machine" placeholder="Ej: Sobadora 600mm" required />
+          </div>
+          <div class="form-group">
+            <label for="repair-date">Fecha de ingreso</label>
+            <input type="date" id="repair-date" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="repair-issue">Falla o motivo de ingreso *</label>
+          <textarea id="repair-issue" rows="2" placeholder="Ej: Ruido en caja de engranajes, no gira el cilindro..." required></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="repair-parts">Repuestos utilizados / a cambiar</label>
+            <textarea id="repair-parts" rows="3" placeholder="Ej: 2 rulemanes 6205, correa A-42, retén..."></textarea>
+          </div>
+          <div class="form-group">
+            <label for="repair-work">Trabajos realizados</label>
+            <textarea id="repair-work" rows="3" placeholder="Ej: Desarme de caja, cambio de rodamientos, calibración y prueba..."></textarea>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="repair-cost">Presupuesto / Costo</label>
+            <input type="number" id="repair-cost" min="0" step="0.01" value="0" />
+          </div>
+          <div class="form-group">
+            <label for="repair-notes">Observaciones</label>
+            <input type="text" id="repair-notes" placeholder="Plazo, entrega, garantía..." />
+          </div>
+        </div>
+        <div class="modal-footer modal-footer-between">
+          <div class="card-actions" id="repair-edit-extra-actions" hidden>
+            <button type="button" class="btn btn-danger-outline btn-sm" id="btn-repair-delete-modal">🗑 Eliminar</button>
+            <a class="btn btn-whatsapp btn-sm" id="btn-repair-wa-modal" href="#" target="_blank" rel="noopener">💬 Avisar por WhatsApp</a>
+          </div>
+          <div class="card-actions" style="margin-left:auto;">
+            <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+            <button type="submit" class="btn btn-primary" id="btn-repair-submit">Guardar Reparación</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EXPENSE FORM -->
+  <div class="modal-backdrop" id="modal-expense" hidden>
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2 id="modal-expense-title">Nuevo Gasto / Deuda</h2>
+        <button class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <form id="form-expense" class="modal-body form-stack">
+        <input type="hidden" id="exp-id" />
+        <div class="form-row">
+          <div class="form-group">
+            <label for="exp-description">Concepto / Detalle *</label>
+            <input type="text" id="exp-description" placeholder="Ej: Compra de rulemanes, Luz, Alquiler..." required />
+          </div>
+          <div class="form-group">
+            <label for="exp-category">Categoría *</label>
+            <select id="exp-category">
+              <option value="Repuestos / Insumos">Repuestos / Insumos</option>
+              <option value="Servicios">Servicios (Luz, Agua, Gas, Internet)</option>
+              <option value="Alquiler">Alquiler</option>
+              <option value="Sueldos">Sueldos</option>
+              <option value="Impuestos / AFIP">Impuestos / AFIP</option>
+              <option value="Maquinarias">Maquinarias</option>
+              <option value="Combustible/Camionetas">Combustible/Camionetas</option>
+              <option value="Herramientas / Mantenimiento">Herramientas / Mantenimiento</option>
+              <option value="Otros">Otros</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="exp-amount">Monto en pesos ($) *</label>
+            <input type="number" id="exp-amount" min="0.01" step="0.01" placeholder="50000" required />
+          </div>
+          <div class="form-group">
+            <label for="exp-supplier">Proveedor / Destinatario</label>
+            <input type="text" id="exp-supplier" placeholder="Opcional" />
+          </div>
+        </div>
+
+        <div class="form-row form-row-3">
+          <div class="form-group">
+            <label for="exp-status">Estado</label>
+            <select id="exp-status">
+              <option value="pending">Por pagar (Deuda)</option>
+              <option value="paid">Ya pagado</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="exp-due-date">Vencimiento (opcional)</label>
+            <input type="date" id="exp-due-date" />
+          </div>
+          <div class="form-group">
+            <label for="exp-method">Medio de pago</label>
+            <select id="exp-method">
+              <option value="Transferencia">Transferencia</option>
+              <option value="Efectivo">Efectivo</option>
+              <option value="Mercado Pago">Mercado Pago</option>
+              <option value="Tarjeta">Tarjeta</option>
+              <option value="Cheque">Cheque</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="modal-footer modal-footer-between">
+          <div id="exp-edit-extra" hidden>
+            <button type="button" class="btn btn-danger-outline btn-sm" id="btn-exp-delete-modal">🗑 Eliminar</button>
+          </div>
+          <div class="card-actions" style="margin-left:auto;">
+            <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+            <button type="submit" class="btn btn-primary" id="btn-exp-submit">Guardar Gasto</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- AUTH LOGIN OVERLAY -->
+  <div class="auth-overlay" id="auth-overlay" hidden>
+    <div class="auth-card">
+      <div class="auth-logo-wrap">
+        <img src="/logo-mafalu.png" alt="MA-FA-LU" class="auth-logo" />
+      </div>
+      <h2>Iniciar sesión</h2>
+      <p class="muted">Ingresá la clave para acceder a la administración y sincronizar en tiempo real.</p>
+      <form id="form-login" class="form-stack">
+        <div class="form-group">
+          <label for="login-password">Clave de acceso</label>
+          <input type="password" id="login-password" placeholder="Ingresá tu clave..." required autofocus />
+        </div>
+        <label class="checkbox-inline">
+          <input type="checkbox" id="login-remember" checked />
+          <span>Recordar esta PC por 30 días</span>
+        </label>
+        <div class="auth-error" id="login-error" hidden></div>
+        <button type="submit" class="btn btn-primary btn-block">Ingresar</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
