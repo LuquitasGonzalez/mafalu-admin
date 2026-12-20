@@ -822,7 +822,7 @@ function renderClientsView() {
   let list = state.clients;
   if (query) {
     list = list.filter((c) =>
-      [c.name, c.business_name, c.phone, c.address, c.tax_id].join(' ').toLowerCase().includes(query)
+      [c.name, c.business_name, c.phone, c.address].join(' ').toLowerCase().includes(query)
     );
   }
 
@@ -856,7 +856,7 @@ function renderClientsView() {
             const waPhone = cleanPhoneForWhatsApp(c.phone);
             return `
               <tr>
-                <td><strong>${escapeHtml(c.name)}</strong>${c.tax_id ? `<div class="muted-small">CUIT/DNI: ${escapeHtml(c.tax_id)}</div>` : ''}</td>
+                <td><strong>${escapeHtml(c.name)}</strong></td>
                 <td>${escapeHtml(c.business_name || '-')}</td>
                 <td>${escapeHtml(c.phone)}</td>
                 <td>${escapeHtml(c.address || '-')}</td>
@@ -1315,7 +1315,6 @@ window.openClientModal = function openClientModal(clientId = null) {
       document.getElementById('client-name').value = c.name || '';
       document.getElementById('client-business').value = c.business_name || '';
       document.getElementById('client-phone').value = c.phone || '';
-      document.getElementById('client-tax').value = c.tax_id || '';
       document.getElementById('client-address').value = c.address || '';
       document.getElementById('client-notes').value = c.notes || '';
     }
@@ -1834,7 +1833,6 @@ function setupEvents() {
       name: document.getElementById('client-name').value.trim(),
       business_name: document.getElementById('client-business').value.trim(),
       phone: document.getElementById('client-phone').value.trim(),
-      tax_id: document.getElementById('client-tax').value.trim(),
       address: document.getElementById('client-address').value.trim(),
       notes: document.getElementById('client-notes').value.trim()
     };
