@@ -179,12 +179,19 @@ function createDatabase(dbPath) {
       estimated_cost REAL NOT NULL DEFAULT 0,
       currency TEXT NOT NULL DEFAULT 'ARS',
       notes TEXT DEFAULT '',
+      payment_status TEXT NOT NULL DEFAULT 'pending',
+      paid_amount REAL NOT NULL DEFAULT 0,
+      paid_date TEXT,
+      payment_method TEXT DEFAULT '',
+      cheque_days INTEGER NOT NULL DEFAULT 0,
+      payment_notes TEXT DEFAULT '',
       updated_at TEXT DEFAULT (datetime('now', 'localtime')),
       created_at TEXT DEFAULT (datetime('now', 'localtime'))
     );
 
     CREATE TABLE IF NOT EXISTS expenses (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type TEXT NOT NULL DEFAULT 'expense',
       description TEXT NOT NULL,
       category TEXT NOT NULL DEFAULT 'Otros',
       supplier TEXT DEFAULT '',
@@ -210,25 +217,45 @@ function createDatabase(dbPath) {
     CREATE INDEX IF NOT EXISTS idx_expenses_status_due ON expenses(status, due_date);
   `);
 
-  // Safe migration for existing repairs tables
+  // Safe migrations for existing tables
   const repairCols = new Set(db.prepare('PRAGMA table_info(repairs)').all().map((c) => c.name));
   if (!repairCols.has('parts_used')) db.exec("ALTER TABLE repairs ADD COLUMN parts_used TEXT DEFAULT '';");
   if (!repairCols.has('work_done')) db.exec("ALTER TABLE repairs ADD COLUMN work_done TEXT DEFAULT '';");
   if (!repairCols.has('updated_at')) db.exec("ALTER TABLE repairs ADD COLUMN updated_at TEXT DEFAULT '';");
+  if (!repairCols.has('payment_status')) db.exec("ALTER TABLE repairs ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'pending';");
+  if (!repairCols.has('paid_amount')) db.exec("ALTER TABLE repairs ADD COLUMN paid_amount REAL NOT NULL DEFAULT 0;");
+  if (!repairCols.has('paid_date')) db.exec("ALTER TABLE repairs ADD COLUMN paid_date TEXT;");
+  if (!repairCols.has('payment_method')) db.exec("ALTER TABLE repairs ADD COLUMN payment_method TEXT DEFAULT '';");
+  if (!repairCols.has('cheque_days')) db.exec("ALTER TABLE repairs ADD COLUMN cheque_days INTEGER NOT NULL DEFAULT 0;");
+  if (!repairCols.has('payment_notes')) db.exec("ALTER TABLE repairs ADD COLUMN payment_notes TEXT DEFAULT '';");
+
+  const expenseCols = new Set(db.prepare('PRAGMA table_info(expenses)').all().map((c) => c.name));
+  if (!expenseCols.has('type')) db.exec("ALTER TABLE expenses ADD COLUMN type TEXT NOT NULL DEFAULT 'expense';");
 
   const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   insertSetting.run('company_name', 'MAFALU');
   insertSetting.run('default_currency', 'ARS');
   insertSetting.run('reminder_template', DEFAULT_REMINDER_TEMPLATE);
 
+  let txDepth = 0;
   function runInTransaction(fn) {
-    db.exec('BEGIN');
+    const sp = `sp_${txDepth}`;
+    if (txDepth === 0) db.exec('BEGIN');
+    else db.exec(`SAVEPOINT ${sp}`);
+    txDepth += 1;
     try {
       const result = fn();
-      db.exec('COMMIT');
+      txDepth -= 1;
+      if (txDepth === 0) db.exec('COMMIT');
+      else db.exec(`RELEASE SAVEPOINT ${sp}`);
       return result;
     } catch (err) {
-      db.exec('ROLLBACK');
+      txDepth -= 1;
+      if (txDepth === 0) db.exec('ROLLBACK');
+      else {
+        db.exec(`ROLLBACK TO SAVEPOINT ${sp}`);
+        db.exec(`RELEASE SAVEPOINT ${sp}`);
+      }
       throw err;
     }
   }
@@ -441,16 +468,21 @@ function createDatabase(dbPath) {
       throw new Error('El precio total debe ser mayor a 0.');
     }
 
-    const downPayment = Math.max(0, Number(payload.down_payment) || 0);
+    const isSinglePayment = payload.payment_mode === 'single' || payload.single_payment === true;
+    const downPayment = isSinglePayment ? 0 : Math.max(0, Number(payload.down_payment) || 0);
     if (downPayment > totalPrice) {
       throw new Error('La entrega inicial no puede superar el precio total.');
     }
 
     const financedAmount = Math.round((totalPrice - downPayment) * 100) / 100;
-    const installmentsCount = Math.max(1, parseInt(payload.installments_count, 10) || 1);
-    const frequency = ['weekly', 'biweekly', 'monthly'].includes(payload.frequency) ? payload.frequency : 'weekly';
+    const installmentsCount = isSinglePayment ? 1 : Math.max(1, parseInt(payload.installments_count, 10) || 1);
+    const frequency = isSinglePayment
+      ? 'single'
+      : (['weekly', 'biweekly', 'monthly'].includes(payload.frequency) ? payload.frequency : 'weekly');
     const saleDate = /^\d{4}-\d{2}-\d{2}$/.test(payload.sale_date || '') ? payload.sale_date : getTodayYMD();
-    const firstDueDate = /^\d{4}-\d{2}-\d{2}$/.test(payload.first_due_date || '') ? payload.first_due_date : addDaysYMD(saleDate, 7);
+    const firstDueDate = isSinglePayment
+      ? saleDate
+      : (/^\d{4}-\d{2}-\d{2}$/.test(payload.first_due_date || '') ? payload.first_due_date : addDaysYMD(saleDate, 7));
 
     return runInTransaction(() => {
       let clientId = payload.client_id ? Number(payload.client_id) : null;
@@ -512,12 +544,25 @@ function createDatabase(dbPath) {
       }
 
       const insertInst = db.prepare(`
-        INSERT INTO installments (sale_id, installment_number, due_date, amount, status)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO installments (sale_id, installment_number, due_date, amount, status, paid_amount, paid_date, payment_method)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       for (const item of schedule) {
-        insertInst.run(saleId, item.installment_number, item.due_date, item.amount, item.amount === 0 ? 'paid' : 'pending');
+        if (isSinglePayment || item.amount === 0) {
+          insertInst.run(
+            saleId,
+            item.installment_number,
+            item.due_date,
+            item.amount,
+            'paid',
+            item.amount,
+            saleDate,
+            isSinglePayment ? 'Contado' : ''
+          );
+        } else {
+          insertInst.run(saleId, item.installment_number, item.due_date, item.amount, 'pending', 0, null, '');
+        }
       }
 
       return getSale(saleId);
@@ -773,6 +818,56 @@ function createDatabase(dbPath) {
     return info.changes > 0;
   }
 
+  function markRepairPaid(id, payload = {}) {
+    const existing = db.prepare('SELECT * FROM repairs WHERE id = ?').get(id);
+    if (!existing) return null;
+
+    const paidAmount = payload.paid_amount !== undefined
+      ? Number(payload.paid_amount)
+      : Number(existing.estimated_cost || 0);
+    if (!Number.isFinite(paidAmount) || paidAmount <= 0) {
+      throw new Error('El monto abonado debe ser mayor a 0.');
+    }
+
+    const paidDate = /^\d{4}-\d{2}-\d{2}$/.test(payload.paid_date || '') ? payload.paid_date : getTodayYMD();
+    const paymentMethod = (payload.payment_method || 'Efectivo').trim();
+    const chequeDays = paymentMethod === 'Cheque' ? Math.max(0, parseInt(payload.cheque_days, 10) || 0) : 0;
+    const paymentNotes = (payload.payment_notes || '').trim();
+
+    db.prepare(`
+      UPDATE repairs
+      SET payment_status = 'paid',
+          paid_amount = ?,
+          paid_date = ?,
+          payment_method = ?,
+          cheque_days = ?,
+          payment_notes = ?,
+          status = CASE WHEN status = 'delivered' THEN status ELSE 'delivered' END,
+          updated_at = datetime('now', 'localtime')
+      WHERE id = ?
+    `).run(paidAmount, paidDate, paymentMethod, chequeDays, paymentNotes, id);
+
+    return db.prepare(`
+      SELECT r.*, c.name AS client_name, c.business_name AS client_business_name, c.phone AS client_phone
+      FROM repairs r JOIN clients c ON c.id = r.client_id WHERE r.id = ?
+    `).get(id);
+  }
+
+  function markRepairUnpaid(id) {
+    const existing = db.prepare('SELECT * FROM repairs WHERE id = ?').get(id);
+    if (!existing) return null;
+    db.prepare(`
+      UPDATE repairs
+      SET payment_status = 'pending', paid_amount = 0, paid_date = NULL, payment_method = '', cheque_days = 0, payment_notes = '',
+          updated_at = datetime('now', 'localtime')
+      WHERE id = ?
+    `).run(id);
+    return db.prepare(`
+      SELECT r.*, c.name AS client_name, c.business_name AS client_business_name, c.phone AS client_phone
+      FROM repairs r JOIN clients c ON c.id = r.client_id WHERE r.id = ?
+    `).get(id);
+  }
+
   function seedDemoData(todayOverride) {
     const today = getTodayYMD(todayOverride);
     const existingSales = db.prepare('SELECT COUNT(*) AS cnt FROM sales').get().cnt;
@@ -890,6 +985,7 @@ function createDatabase(dbPath) {
 
     const rows = db.prepare(`
       SELECT * FROM expenses
+      WHERE COALESCE(type, 'expense') = 'expense'
       ORDER BY
         CASE WHEN status = 'pending' THEN 0 ELSE 1 END,
         due_date ASC,
@@ -992,13 +1088,15 @@ function createDatabase(dbPath) {
       ? (/^\d{4}-\d{2}-\d{2}$/.test(payload.paid_date || '') ? payload.paid_date : expenseDate)
       : null;
 
+    const type = payload.type === 'income' ? 'income' : 'expense';
     const info = db.prepare(`
       INSERT INTO expenses (
-        description, category, supplier, amount, currency,
+        type, description, category, supplier, amount, currency,
         expense_date, due_date, status, paid_date, payment_method, notes
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
+      type,
       description,
       (payload.category || 'Otros').trim(),
       (payload.supplier || '').trim(),
@@ -1077,6 +1175,247 @@ function createDatabase(dbPath) {
   function deleteExpense(id) {
     const info = db.prepare('DELETE FROM expenses WHERE id = ?').run(id);
     return info.changes > 0;
+  }
+
+  function getFinanceOverview(todayOverride) {
+    const today = getTodayYMD(todayOverride);
+    const monthPrefix = today.slice(0, 7);
+    const expensesData = listExpenses(today);
+
+    const incomes = [];
+
+    // 1. Sale down payments
+    const salesWithDown = db.prepare(`
+      SELECT s.id, s.machine_name, s.sale_date, s.down_payment, s.currency, c.name AS client_name, c.business_name AS client_business_name
+      FROM sales s
+      JOIN clients c ON c.id = s.client_id
+      WHERE s.down_payment > 0
+    `).all();
+    for (const s of salesWithDown) {
+      incomes.push({
+        id: `sale-dp-${s.id}`,
+        source: 'Ventas',
+        title: `Seña: ${s.machine_name}`,
+        subtitle: s.client_business_name ? `${s.client_name} · ${s.client_business_name}` : s.client_name,
+        category: 'Ventas',
+        date: s.sale_date,
+        amount: Number(s.down_payment),
+        currency: s.currency || 'ARS',
+        payment_method: 'Seña inicial',
+        cheque_days: 0
+      });
+    }
+
+    // 2. Paid sale installments (includes single-payment Contado sales)
+    const paidInstallments = db.prepare(`
+      SELECT
+        i.id, i.installment_number, i.paid_amount, i.paid_date, i.payment_method,
+        s.machine_name, s.installments_count, s.frequency, s.currency,
+        c.name AS client_name, c.business_name AS client_business_name
+      FROM installments i
+      JOIN sales s ON s.id = i.sale_id
+      JOIN clients c ON c.id = s.client_id
+      WHERE i.status = 'paid' AND i.paid_amount > 0
+    `).all();
+    for (const inst of paidInstallments) {
+      const isSingle = inst.frequency === 'single';
+      incomes.push({
+        id: `inst-${inst.id}`,
+        source: 'Ventas',
+        title: isSingle
+          ? `Venta contado: ${inst.machine_name}`
+          : `Cuota ${inst.installment_number}/${inst.installments_count}: ${inst.machine_name}`,
+        subtitle: inst.client_business_name ? `${inst.client_name} · ${inst.client_business_name}` : inst.client_name,
+        category: 'Ventas',
+        date: inst.paid_date || today,
+        amount: Number(inst.paid_amount),
+        currency: inst.currency || 'ARS',
+        payment_method: inst.payment_method || (isSingle ? 'Contado' : 'Cobro'),
+        cheque_days: 0
+      });
+    }
+
+    // 3. Paid repairs
+    const paidRepairs = db.prepare(`
+      SELECT r.id, r.machine_name, r.paid_amount, r.paid_date, r.payment_method, r.cheque_days, r.currency,
+             c.name AS client_name, c.business_name AS client_business_name
+      FROM repairs r
+      JOIN clients c ON c.id = r.client_id
+      WHERE r.payment_status = 'paid' AND r.paid_amount > 0
+    `).all();
+    for (const r of paidRepairs) {
+      const methodLabel = r.payment_method === 'Cheque' && r.cheque_days > 0
+        ? `Cheque ${r.cheque_days}d`
+        : (r.payment_method || 'Efectivo');
+      incomes.push({
+        id: `rep-${r.id}`,
+        source: 'Reparaciones',
+        title: `Reparación: ${r.machine_name}`,
+        subtitle: r.client_business_name ? `${r.client_name} · ${r.client_business_name}` : r.client_name,
+        category: 'Reparaciones',
+        date: r.paid_date || today,
+        amount: Number(r.paid_amount),
+        currency: r.currency || 'ARS',
+        payment_method: methodLabel,
+        cheque_days: Number(r.cheque_days || 0)
+      });
+    }
+
+    // 4. Manual extra incomes
+    const manualIncomes = db.prepare(`
+      SELECT * FROM expenses WHERE type = 'income' AND status = 'paid'
+    `).all();
+    for (const m of manualIncomes) {
+      incomes.push({
+        id: `manual-inc-${m.id}`,
+        raw_id: m.id,
+        source: 'Otros ingresos',
+        title: m.description,
+        subtitle: m.supplier || 'Ingreso adicional',
+        category: m.category || 'Otros ingresos',
+        date: m.paid_date || m.expense_date || today,
+        amount: Number(m.amount),
+        currency: m.currency || 'ARS',
+        payment_method: m.payment_method || 'Efectivo',
+        cheque_days: 0
+      });
+    }
+
+    const sumCur = (list) => {
+      const totals = { ARS: 0, USD: 0 };
+      for (const item of list) {
+        const cur = item.currency === 'USD' ? 'USD' : 'ARS';
+        totals[cur] += Number(item.amount || 0);
+      }
+      return totals;
+    };
+
+    const paidExpenses = expensesData.expenses.filter((e) => e.status === 'paid');
+    const incomeTotal = sumCur(incomes);
+    const incomeThisMonth = sumCur(incomes.filter((i) => (i.date || '').startsWith(monthPrefix)));
+    const expensePaidTotal = sumCur(paidExpenses);
+    const expensePaidThisMonth = expensesData.summary.paid_this_month_totals;
+
+    const netTotal = {
+      ARS: Math.round((incomeTotal.ARS - expensePaidTotal.ARS) * 100) / 100,
+      USD: Math.round((incomeTotal.USD - expensePaidTotal.USD) * 100) / 100
+    };
+    const netThisMonth = {
+      ARS: Math.round((incomeThisMonth.ARS - expensePaidThisMonth.ARS) * 100) / 100,
+      USD: Math.round((incomeThisMonth.USD - expensePaidThisMonth.USD) * 100) / 100
+    };
+
+    // Income by source
+    const sourceMap = new Map();
+    for (const inc of incomes) {
+      if (!sourceMap.has(inc.source)) {
+        sourceMap.set(inc.source, { source: inc.source, count: 0, total_ars: 0, total_usd: 0 });
+      }
+      const entry = sourceMap.get(inc.source);
+      entry.count += 1;
+      if (inc.currency === 'USD') entry.total_usd += inc.amount;
+      else entry.total_ars += inc.amount;
+    }
+    const incomeBySource = Array.from(sourceMap.values()).sort(
+      (a, b) => b.total_ars - a.total_ars || b.total_usd - a.total_usd
+    );
+
+    // Monthly series (last 6 months ending at today's month)
+    const MONTHS_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    const [curY, curM] = today.split('-').map(Number);
+    const monthlySeries = [];
+    const seriesIndex = new Map();
+    for (let offset = 5; offset >= 0; offset--) {
+      const dt = new Date(Date.UTC(curY, curM - 1 - offset, 1));
+      const ym = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+      const row = {
+        ym,
+        label: MONTHS_SHORT[dt.getUTCMonth()],
+        income_ars: 0,
+        expense_ars: 0,
+        income_usd: 0,
+        expense_usd: 0
+      };
+      monthlySeries.push(row);
+      seriesIndex.set(ym, row);
+    }
+
+    for (const inc of incomes) {
+      const ym = (inc.date || '').slice(0, 7);
+      const slot = seriesIndex.get(ym);
+      if (!slot) continue;
+      if (inc.currency === 'USD') slot.income_usd += inc.amount;
+      else slot.income_ars += inc.amount;
+    }
+    for (const exp of paidExpenses) {
+      const ym = (exp.paid_date || exp.expense_date || '').slice(0, 7);
+      const slot = seriesIndex.get(ym);
+      if (!slot) continue;
+      if (exp.currency === 'USD') slot.expense_usd += Number(exp.amount || 0);
+      else slot.expense_ars += Number(exp.amount || 0);
+    }
+
+    // Combined movements feed sorted by date DESC (pending debts surfaced cleanly)
+    const movements = [
+      ...incomes.map((inc) => ({
+        kind: 'income',
+        id: inc.id,
+        raw_id: inc.raw_id || null,
+        title: inc.title,
+        subtitle: inc.subtitle,
+        category: inc.category,
+        date: inc.date,
+        status: 'paid',
+        amount: inc.amount,
+        currency: inc.currency,
+        payment_method: inc.payment_method,
+        editable: Boolean(inc.raw_id)
+      })),
+      ...expensesData.expenses.map((exp) => ({
+        kind: 'expense',
+        id: `exp-${exp.id}`,
+        raw_id: exp.id,
+        title: exp.description,
+        subtitle: exp.supplier || '',
+        category: exp.category,
+        date: exp.status === 'paid' ? (exp.paid_date || exp.expense_date) : exp.due_date,
+        expense_date: exp.expense_date,
+        due_date: exp.due_date,
+        paid_date: exp.paid_date,
+        status: exp.status,
+        is_overdue: exp.is_overdue,
+        is_due_today: exp.is_due_today,
+        is_due_soon: exp.is_due_soon,
+        amount: Number(exp.amount),
+        currency: exp.currency,
+        payment_method: exp.payment_method || '',
+        editable: true
+      }))
+    ].sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.id).localeCompare(String(a.id)));
+
+    return {
+      today,
+      expenses: expensesData.expenses,
+      incomes,
+      movements,
+      summary: {
+        income_total: incomeTotal,
+        income_this_month: incomeThisMonth,
+        expense_paid_total: expensePaidTotal,
+        expense_paid_this_month: expensePaidThisMonth,
+        net_total: netTotal,
+        net_this_month: netThisMonth,
+        pending_count: expensesData.summary.pending_count,
+        pending_totals: expensesData.summary.pending_totals,
+        due_soon_count: expensesData.summary.due_soon_count,
+        due_soon_totals: expensesData.summary.due_soon_totals,
+        paid_this_month_count: expensesData.summary.paid_this_month_count,
+        paid_this_month_totals: expensesData.summary.paid_this_month_totals,
+        income_by_source: incomeBySource,
+        expenses_by_category: expensesData.summary.by_category,
+        monthly_series: monthlySeries
+      }
+    };
   }
 
   function getDashboardSummary(todayOverride) {
@@ -1238,9 +1577,11 @@ function createDatabase(dbPath) {
       const insertRepair = db.prepare(`
         INSERT INTO repairs (
           id, client_id, machine_name, category, serial_number, issue_description,
-          parts_used, work_done, status, entry_date, estimated_cost, currency, notes, updated_at, created_at
+          parts_used, work_done, status, entry_date, estimated_cost, currency, notes,
+          payment_status, paid_amount, paid_date, payment_method, cheque_days, payment_notes,
+          updated_at, created_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const r of repairs) {
         insertRepair.run(
@@ -1257,6 +1598,12 @@ function createDatabase(dbPath) {
           Number(r.estimated_cost) || 0,
           r.currency === 'USD' ? 'USD' : 'ARS',
           r.notes || '',
+          r.payment_status === 'paid' ? 'paid' : 'pending',
+          Number(r.paid_amount) || 0,
+          r.paid_date || null,
+          r.payment_method || '',
+          Number(r.cheque_days) || 0,
+          r.payment_notes || '',
           r.updated_at || r.created_at || '',
           r.created_at || new Date().toISOString()
         );
@@ -1264,14 +1611,15 @@ function createDatabase(dbPath) {
 
       const insertExpense = db.prepare(`
         INSERT INTO expenses (
-          id, description, category, supplier, amount, currency,
+          id, type, description, category, supplier, amount, currency,
           expense_date, due_date, status, paid_date, payment_method, notes, created_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const e of expenses) {
         insertExpense.run(
           e.id,
+          e.type === 'income' ? 'income' : 'expense',
           e.description || '',
           e.category || 'Otros',
           e.supplier || '',
@@ -1339,7 +1687,10 @@ function createDatabase(dbPath) {
     createRepair,
     updateRepair,
     deleteRepair,
+    markRepairPaid,
+    markRepairUnpaid,
     listExpenses,
+    getFinanceOverview,
     createExpense,
     updateExpense,
     markExpensePaid,

@@ -378,6 +378,16 @@ function createRequestHandler(dbService, publicDir = path.join(__dirname, 'publi
         return sendJson(res, 201, created);
       }
 
+      const repairActionMatch = pathname.match(/^\/api\/repairs\/(\d+)\/(pay|unpay)$/);
+      if (repairActionMatch && method === 'POST') {
+        const repairId = Number(repairActionMatch[1]);
+        const action = repairActionMatch[2];
+        const body = await readJsonBody(req);
+        const updated = action === 'pay' ? dbService.markRepairPaid(repairId, body) : dbService.markRepairUnpaid(repairId);
+        if (updated) broadcastChange('repairs');
+        return updated ? sendJson(res, 200, updated) : sendJson(res, 404, { error: 'Reparación no encontrada' });
+      }
+
       const repairMatch = pathname.match(/^\/api\/repairs\/(\d+)$/);
       if (repairMatch) {
         const repairId = Number(repairMatch[1]);
@@ -392,6 +402,11 @@ function createRequestHandler(dbService, publicDir = path.join(__dirname, 'publi
           if (deleted) broadcastChange('repairs');
           return deleted ? sendJson(res, 200, { deleted: true }) : sendJson(res, 404, { error: 'Reparación no encontrada' });
         }
+      }
+
+      if (pathname === '/api/finance' && method === 'GET') {
+        const today = reqUrl.searchParams.get('today') || undefined;
+        return sendJson(res, 200, dbService.getFinanceOverview(today));
       }
 
       if (pathname === '/api/expenses' && method === 'GET') {
