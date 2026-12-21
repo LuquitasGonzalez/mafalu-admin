@@ -1016,14 +1016,42 @@ td .card-actions {
 
 .repair-card-actions {
   display: flex;
-  gap: 7px;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.repair-card-actions .btn {
+  white-space: nowrap;
+}
+
+.repair-card-actions .btn-update-repair {
+  flex: 1;
+}
+
+.repair-card-status-row {
+  display: flex;
   align-items: center;
 }
 
+.repair-pay-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.11);
+  border: 1px solid rgba(16, 185, 129, 0.24);
+  font-size: 12.5px;
+  color: #065f46;
+}
+
 .input-select-compact {
+  width: 100%;
   flex: 1;
   min-width: 0;
-  padding: 6px 10px;
+  padding: 7px 12px;
   font-size: 12.5px;
   border-radius: 999px;
 }
@@ -1152,14 +1180,14 @@ input:focus, select:focus, textarea:focus {
 }
 
 .input-search {
-  width: 255px;
-  min-width: 225px;
+  width: 220px;
+  min-width: 170px;
   max-width: 100%;
 }
 
 .input-select {
   width: auto;
-  min-width: 195px;
+  min-width: 175px;
   white-space: nowrap;
 }
 
@@ -1337,15 +1365,14 @@ input:focus, select:focus, textarea:focus {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(7, 22, 49, 0.42);
+  background: rgba(7, 22, 49, 0.54);
   backdrop-filter: blur(14px) saturate(160%);
   -webkit-backdrop-filter: blur(14px) saturate(160%);
   display: grid;
   place-items: center;
   padding: 18px;
-  z-index: 100;
+  z-index: 1000;
   overflow-y: auto;
-  animation: backdropFade 0.2s ease-out;
 }
 
 @keyframes backdropFade {
@@ -1354,7 +1381,10 @@ input:focus, select:focus, textarea:focus {
 }
 
 .modal {
+  position: relative;
+  z-index: 2;
   background: #ffffff;
+  isolation: isolate;
   border-radius: var(--radius-xl);
   width: 100%;
   max-height: 92vh;
@@ -1775,6 +1805,184 @@ input:focus, select:focus, textarea:focus {
   border: 1px solid var(--border);
 }
 
+.section-header-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.section-header-inline h3 {
+  margin-bottom: 0 !important;
+}
+
+.form-row-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+/* Finanzas: Charts & Breakdowns */
+.finance-charts-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 18px;
+  margin-bottom: 20px;
+  align-items: stretch;
+}
+
+.finance-chart-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.finance-chart-header h2 {
+  margin: 0 0 2px;
+  font-size: 17px;
+  font-weight: 760;
+  color: var(--navy-deep);
+}
+
+.chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.legend-income {
+  background: linear-gradient(180deg, #10b981, #059669);
+}
+
+.legend-expense {
+  background: linear-gradient(180deg, #ef4444, #dc2626);
+}
+
+.finance-monthly-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chart-bars-wrap {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+  height: 195px;
+  padding: 16px 10px 8px;
+  border-radius: 16px;
+  background: rgba(242, 246, 253, 0.72);
+  border: 1px solid rgba(15, 39, 82, 0.06);
+}
+
+.chart-month-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  gap: 7px;
+}
+
+.chart-bars-pair {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  flex: 1;
+}
+
+.chart-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  width: 20px;
+}
+
+.chart-bar {
+  width: 100%;
+  border-radius: 7px 7px 3px 3px;
+  min-height: 3px;
+  transition: height 0.4s var(--spring), transform 0.2s;
+  position: relative;
+}
+
+.chart-bar:hover {
+  transform: scaleY(1.03);
+}
+
+.chart-bar-income {
+  background: linear-gradient(180deg, #10b981, #047857);
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.24);
+}
+
+.chart-bar-expense {
+  background: linear-gradient(180deg, #f87171, #dc2626);
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.18);
+}
+
+.chart-month-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--navy-deep);
+  text-transform: capitalize;
+}
+
+.chart-month-net {
+  font-size: 10px;
+  letter-spacing: -0.02em;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.finance-breakdown-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.breakdown-section-title {
+  font-size: 12px;
+  font-weight: 760;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--navy);
+  margin-bottom: 10px;
+}
+
+.breakdown-bar-income {
+  background: linear-gradient(90deg, #059669, #34d399);
+}
+
+.text-success {
+  color: #047857;
+  font-weight: 680;
+}
+
 /* Expenses Layout & Breakdown */
 .expenses-layout {
   display: grid;
@@ -1822,6 +2030,8 @@ input:focus, select:focus, textarea:focus {
   font-weight: 760;
   color: var(--navy-deep);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .breakdown-bar-bg {
@@ -1848,6 +2058,13 @@ input:focus, select:focus, textarea:focus {
 .text-danger {
   color: var(--danger);
   font-weight: 600;
+  white-space: nowrap;
+}
+
+td strong,
+.toolbar-right .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Live Sync Pill & Network/Auth Settings */
@@ -1996,6 +2213,8 @@ input:focus, select:focus, textarea:focus {
   .home-bento-grid,
   .home-summary-strip,
   .expenses-layout,
+  .finance-charts-grid,
+  .finance-breakdown-split,
   .sale-wizard-grid,
   .settings-grid {
     grid-template-columns: 1fr;
