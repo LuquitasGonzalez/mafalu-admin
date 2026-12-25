@@ -66,11 +66,11 @@ function getWeekBounds(ymd) {
 }
 
 function generateSchedule({ firstDueDate, count, frequency, financedAmount, customAmounts }) {
-  const total = Number(financedAmount) || 0;
+  const total = Math.max(0, Math.ceil(Number(financedAmount) || 0));
   const n = Math.max(1, parseInt(count, 10) || 1);
   const installments = [];
 
-  const baseAmount = Math.floor((total / n) * 100) / 100;
+  const baseAmount = Math.ceil(total / n);
   let accumulated = 0;
 
   for (let i = 1; i <= n; i++) {
@@ -87,11 +87,11 @@ function generateSchedule({ firstDueDate, count, frequency, financedAmount, cust
 
     let amount;
     if (Array.isArray(customAmounts) && customAmounts[i - 1] !== undefined) {
-      amount = Math.round(Number(customAmounts[i - 1]) * 100) / 100;
+      amount = Math.max(0, Math.ceil(Number(customAmounts[i - 1]) || 0));
     } else if (i === n) {
-      amount = Math.round((total - accumulated) * 100) / 100;
+      amount = Math.max(0, total - accumulated);
     } else {
-      amount = baseAmount;
+      amount = Math.max(0, Math.min(baseAmount, total - accumulated));
       accumulated += amount;
     }
 
@@ -474,7 +474,7 @@ function createDatabase(dbPath) {
       throw new Error('La entrega inicial no puede superar el precio total.');
     }
 
-    const financedAmount = Math.round((totalPrice - downPayment) * 100) / 100;
+    const financedAmount = Math.max(0, Math.ceil(totalPrice - downPayment));
     const installmentsCount = isSinglePayment ? 1 : Math.max(1, parseInt(payload.installments_count, 10) || 1);
     const frequency = isSinglePayment
       ? 'single'
@@ -531,7 +531,7 @@ function createDatabase(dbPath) {
         schedule = payload.installments.map((inst, idx) => ({
           installment_number: idx + 1,
           due_date: /^\d{4}-\d{2}-\d{2}$/.test(inst.due_date || '') ? inst.due_date : firstDueDate,
-          amount: Math.max(0, Math.round(Number(inst.amount || 0) * 100) / 100)
+          amount: Math.max(0, Math.ceil(Number(inst.amount || 0)))
         }));
       } else {
         schedule = generateSchedule({
