@@ -59,11 +59,16 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-function formatMoney(amount, currency = 'ARS') {
+function roundWholeUp(amount) {
   const num = Number(amount || 0);
-  const formatted = num.toLocaleString('es-AR', {
-    minimumFractionDigits: num % 1 === 0 ? 0 : 2,
-    maximumFractionDigits: 2
+  if (!Number.isFinite(num) || num === 0) return 0;
+  return num > 0 ? Math.ceil(num) : -Math.ceil(Math.abs(num));
+}
+
+function formatMoney(amount, currency = 'ARS') {
+  const formatted = roundWholeUp(amount).toLocaleString('es-AR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0
   });
   return currency === 'USD' ? `US$ ${formatted}` : `$ ${formatted}`;
 }
@@ -1094,7 +1099,7 @@ window.openPayModal = function openPayModal(instId, explicitItem = null) {
     <strong>${escapeHtml(item.client_name)}</strong> — ${escapeHtml(item.machine_name)}<br />
     Cuota ${item.installment_number}/${item.installments_count} (Vto: ${formatDateAR(item.due_date)})
   `;
-  document.getElementById('pay-amount').value = item.amount;
+  document.getElementById('pay-amount').value = roundWholeUp(item.amount);
   document.getElementById('pay-date').value = state.weekly?.today || getTodayLocalYMD();
   document.getElementById('pay-notes').value = '';
   openModal('modal-pay');
@@ -1323,13 +1328,13 @@ function updateSalePreview() {
   `;
 
   const down = Number(document.getElementById('sale-down-payment').value) || 0;
-  const financed = Math.max(0, total - down);
+  const financed = roundWholeUp(Math.max(0, total - down));
   const count = Math.max(1, parseInt(document.getElementById('sale-count').value, 10) || 1);
   const freq = document.getElementById('sale-frequency').value;
   const firstDue = document.getElementById('sale-first-due').value || getTodayLocalYMD();
 
   document.getElementById('prev-financed').textContent = formatMoney(financed, currency);
-  const perInst = count > 0 ? financed / count : 0;
+  const perInst = count > 0 ? Math.ceil(financed / count) : 0;
   document.getElementById('prev-per-installment').textContent = formatMoney(perInst, currency);
 
   if (financed <= 0) {
@@ -1337,7 +1342,7 @@ function updateSalePreview() {
     return;
   }
 
-  const base = Math.floor((financed / count) * 100) / 100;
+  const base = Math.ceil(financed / count);
   let acc = 0;
   const rows = [];
   for (let i = 1; i <= count; i++) {
@@ -1346,9 +1351,13 @@ function updateSalePreview() {
     else if (freq === 'biweekly') d = addDaysYMD(firstDue, (i - 1) * 14);
     else d = addMonthsYMD(firstDue, i - 1);
 
-    let amt = base;
-    if (i === count) amt = Math.round((financed - acc) * 100) / 100;
-    else acc += amt;
+    let amt;
+    if (i === count) {
+      amt = Math.max(0, financed - acc);
+    } else {
+      amt = Math.max(0, Math.min(base, financed - acc));
+      acc += amt;
+    }
 
     rows.push(`
       <div class="preview-row">
@@ -1482,7 +1491,7 @@ window.openRepairPayModal = function openRepairPayModal(repairId) {
     <strong>${escapeHtml(r.machine_name)}</strong> · ${escapeHtml(r.client_name)}${r.client_business_name ? ` (${escapeHtml(r.client_business_name)})` : ''}<br />
     <span class="muted-small">Presupuesto estimado: ${r.estimated_cost > 0 ? formatMoney(r.estimated_cost, r.currency) : 'A definir'}</span>
   `;
-  document.getElementById('repair-pay-amount').value = r.paid_amount > 0 ? r.paid_amount : (r.estimated_cost > 0 ? r.estimated_cost : '');
+  document.getElementById('repair-pay-amount').value = r.paid_amount > 0 ? roundWholeUp(r.paid_amount) : (r.estimated_cost > 0 ? roundWholeUp(r.estimated_cost) : '');
   document.getElementById('repair-pay-date').value = r.paid_date || state.weekly?.today || getTodayLocalYMD();
   document.getElementById('repair-pay-method').value = r.payment_method || 'Efectivo';
   document.getElementById('repair-pay-cheque-days').value = r.cheque_days > 0 ? String(r.cheque_days) : '';
@@ -1561,69 +1570,44 @@ function renderExpensesView() {
     </div>
   `;
 
-  // Income Breakdown by Source
-  const incBreakEl = document.getElementById('finance-income-breakdown');
-  const incSources = summary.income_by_source || [];
-  if (incSources.length === 0) {
-    incBreakEl.innerHTML = `<div class="muted-small">Todavía no hay ingresos cobrados registrados.</div>`;
-  } else {
-    const maxInc = Math.max(1, ...incSources.map((s) => s.total_ars));
-    const totalInc = incSources.reduce((acc, s) => acc + s.total_ars, 0);
-    incBreakEl.innerHTML = incSources
-      .map((s) => {
-        const pct = totalInc > 0 ? Math.round((s.total_ars / totalInc) * 100) : 0;
-        const barWidth = Math.max(6, Math.round((s.total_ars / maxInc) * 100));
-        return `
-          <div class="breakdown-item">
-            <div class="breakdown-top">
-              <strong>${escapeHtml(s.source)}</strong>
-              <span class="breakdown-amount text-success">${formatMoneyPair({ ARS: s.total_ars, USD: s.total_usd })}</span>
-            </div>
-            <div class="breakdown-bar-bg">
-              <div class="breakdown-bar-fill breakdown-bar-income" style="width:${barWidth}%"></div>
-            </div>
-            <div class="breakdown-meta muted-small">
-              <span>${s.count} ${s.count === 1 ? 'cobro' : 'cobros'}${totalInc > 0 ? ` · ${pct}%` : ''}</span>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-  }
+  // 1. Ingresos & Gastos donut charts + breakdown (below movements)
+  renderDonutFlowPanel(
+    document.getElementById('finance-income-breakdown'),
+    (summary.income_by_source || []).map((s) => ({
+      label: s.source,
+      total_ars: Number(s.total_ars || 0),
+      total_usd: Number(s.total_usd || 0),
+      meta: `${s.count} ${s.count === 1 ? 'cobro' : 'cobros'}`,
+      pending_ars: 0,
+      pending_usd: 0
+    })),
+    {
+      emptyText: 'Todavía no hay ingresos cobrados registrados.',
+      centerLabel: 'Ingresos',
+      amountClass: 'text-success',
+      palette: ['#059669', '#123876', '#d4a32b', '#0d9488', '#2563eb']
+    }
+  );
 
-  // Expenses Breakdown by Category
-  const breakdownEl = document.getElementById('expenses-breakdown');
-  const expCats = summary.expenses_by_category || [];
-  if (expCats.length === 0) {
-    breakdownEl.innerHTML = `<div class="muted-small">Cargá gastos para ver en qué categorías se va el dinero.</div>`;
-  } else {
-    const maxArs = Math.max(1, ...expCats.map((c) => c.total_ars));
-    const totalAllArs = expCats.reduce((acc, c) => acc + c.total_ars, 0);
-    breakdownEl.innerHTML = expCats
-      .map((c) => {
-        const pct = totalAllArs > 0 ? Math.round((c.total_ars / totalAllArs) * 100) : 0;
-        const barWidth = Math.max(6, Math.round((c.total_ars / maxArs) * 100));
-        return `
-          <div class="breakdown-item">
-            <div class="breakdown-top">
-              <strong>${escapeHtml(c.category)}</strong>
-              <span class="breakdown-amount">${formatMoneyPair({ ARS: c.total_ars, USD: c.total_usd })}</span>
-            </div>
-            <div class="breakdown-bar-bg">
-              <div class="breakdown-bar-fill" style="width:${barWidth}%"></div>
-            </div>
-            <div class="breakdown-meta muted-small">
-              <span>${c.count} ${c.count === 1 ? 'movimiento' : 'movimientos'}${totalAllArs > 0 ? ` · ${pct}%` : ''}</span>
-              ${c.pending_ars > 0 || c.pending_usd > 0 ? `<span class="text-danger">Pend: ${formatMoneyPair({ ARS: c.pending_ars, USD: c.pending_usd })}</span>` : '<span>Todo pago</span>'}
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-  }
+  renderDonutFlowPanel(
+    document.getElementById('expenses-breakdown'),
+    (summary.expenses_by_category || []).map((c) => ({
+      label: c.category,
+      total_ars: Number(c.total_ars || 0),
+      total_usd: Number(c.total_usd || 0),
+      meta: `${c.count} ${c.count === 1 ? 'movimiento' : 'movimientos'}`,
+      pending_ars: Number(c.pending_ars || 0),
+      pending_usd: Number(c.pending_usd || 0)
+    })),
+    {
+      emptyText: 'Cargá gastos para ver en qué categorías se va el dinero.',
+      centerLabel: 'Gastos',
+      amountClass: '',
+      palette: ['#dc2626', '#d97706', '#123876', '#7c3aed', '#e11d48', '#0891b2', '#059669', '#4f46e5', '#64748b']
+    }
+  );
 
   // Filter & render unified Movements table (Ingresos + Gastos)
-  const catFilter = document.getElementById('expenses-category-filter').value;
   const query = document.getElementById('expenses-search').value.trim().toLowerCase();
 
   let list = (movements || []).filter((m) => {
@@ -1633,13 +1617,6 @@ function renderExpensesView() {
     if (state.expensesFilter === 'paid') return m.status === 'paid';
     return true;
   });
-
-  if (catFilter !== 'all') {
-    list = list.filter((m) => {
-      if (catFilter === 'Ventas / Cuotas') return m.category === 'Ventas' || m.category === 'Ventas / Cuotas';
-      return m.category === catFilter;
-    });
-  }
 
   if (query) {
     list = list.filter((m) =>
@@ -1654,7 +1631,7 @@ function renderExpensesView() {
         <div class="empty-state-icon">💰</div>
         <h3>No hay movimientos en esta vista</h3>
         <p>Las ventas, cuotas cobradas, reparaciones abonadas y gastos cargados aparecen aquí automáticamente.</p>
-        <button class="btn btn-primary" onclick="openExpenseModal()">+ Nuevo Gasto</button>
+        <button class="btn btn-primary" onclick="openExpenseModal()">+ Registrar Movimiento</button>
       </div>
     `;
     return;
@@ -1702,13 +1679,17 @@ function renderExpensesView() {
                   ${m.subtitle ? `<div class="muted-small">${escapeHtml(m.subtitle)}</div>` : ''}
                 </td>
                 <td>
-                  <span class="badge ${isIncome ? 'badge-success' : 'badge-neutral'}">${isIncome ? '↑ Ingreso' : '↓ Gasto'}</span>
-                  <div class="muted-small">${escapeHtml(m.category)}</div>
+                  <div class="status-method-stack">
+                    <span class="badge ${isIncome ? 'badge-success' : 'badge-neutral'}">${isIncome ? '↑ Ingreso' : '↓ Gasto'}</span>
+                    <div class="muted-small">${escapeHtml(m.category)}</div>
+                  </div>
                 </td>
                 <td>${formatDateAR(m.date)}</td>
                 <td>
-                  ${statusHtml}
-                  ${m.payment_method ? `<div class="muted-small">${escapeHtml(m.payment_method)}</div>` : ''}
+                  <div class="status-method-stack">
+                    ${statusHtml}
+                    ${m.payment_method ? `<div class="muted-small">${escapeHtml(m.payment_method)}</div>` : ''}
+                  </div>
                 </td>
                 <td>
                   <strong class="${isIncome ? 'text-success' : ''}">
@@ -1724,6 +1705,86 @@ function renderExpensesView() {
           .join('')}
       </tbody>
     </table>
+  `;
+}
+
+function renderDonutFlowPanel(container, items, config) {
+  if (!container) return;
+  if (!items || items.length === 0) {
+    container.innerHTML = `<div class="muted-small">${escapeHtml(config.emptyText)}</div>`;
+    return;
+  }
+
+  const palette = config.palette || ['#123876'];
+  const totalArs = items.reduce((acc, it) => acc + Number(it.total_ars || 0), 0);
+  const totalUsd = items.reduce((acc, it) => acc + Number(it.total_usd || 0), 0);
+  const totalBasis = totalArs > 0 ? totalArs : Math.max(1, totalUsd);
+  const radius = 66;
+  const circ = 2 * Math.PI * radius;
+
+  let offset = 0;
+  const circlesHtml = items
+    .map((item, idx) => {
+      const value = totalArs > 0 ? Number(item.total_ars || 0) : Number(item.total_usd || 0);
+      if (value <= 0) return '';
+      const segLen = (value / totalBasis) * circ;
+      const color = palette[idx % palette.length];
+      const segment = `
+        <circle
+          cx="90" cy="90" r="${radius}"
+          fill="transparent"
+          stroke="${color}"
+          stroke-width="22"
+          stroke-dasharray="${segLen.toFixed(2)} ${Math.max(0, circ - segLen).toFixed(2)}"
+          stroke-dashoffset="${(-offset).toFixed(2)}"
+          transform="rotate(-90 90 90)"
+        />
+      `;
+      offset += segLen;
+      return segment;
+    })
+    .join('');
+
+  const rowsHtml = items
+    .map((item, idx) => {
+      const color = palette[idx % palette.length];
+      const value = totalArs > 0 ? item.total_ars : item.total_usd;
+      const pct = totalBasis > 0 ? Math.round((value / totalBasis) * 100) : 0;
+      const barWidth = Math.max(6, pct);
+      const hasPending = item.pending_ars > 0 || item.pending_usd > 0;
+      return `
+        <div class="breakdown-item">
+          <div class="breakdown-top">
+            <span class="flow-label-wrap">
+              <span class="flow-dot" style="background:${color}"></span>
+              <strong>${escapeHtml(item.label)}</strong>
+            </span>
+            <span class="breakdown-amount ${config.amountClass}">${formatMoneyPair({ ARS: item.total_ars, USD: item.total_usd })}</span>
+          </div>
+          <div class="breakdown-bar-bg">
+            <div class="breakdown-bar-fill" style="width:${barWidth}%; background:${color}"></div>
+          </div>
+          <div class="breakdown-meta muted-small">
+            <span>${escapeHtml(item.meta)} · ${pct}%</span>
+            ${hasPending ? `<span class="text-danger">Pend: ${formatMoneyPair({ ARS: item.pending_ars, USD: item.pending_usd })}</span>` : ''}
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  container.innerHTML = `
+    <div class="donut-chart-wrap">
+      <svg viewBox="0 0 180 180" class="donut-chart-svg" aria-label="${escapeHtml(config.centerLabel)}">
+        <circle cx="90" cy="90" r="${radius}" fill="transparent" stroke="rgba(18, 56, 118, 0.08)" stroke-width="22" />
+        ${circlesHtml}
+      </svg>
+      <div class="donut-chart-center">
+        <span class="donut-center-label">${escapeHtml(config.centerLabel)}</span>
+        <strong class="donut-center-value">${formatMoneyPair({ ARS: totalArs, USD: totalUsd })}</strong>
+      </div>
+    </div>
+    <div class="flow-legend-list">${rowsHtml}</div>
   `;
 }
 
@@ -1746,6 +1807,38 @@ const INCOME_CATEGORIES = [
   'Seña / Anticipo',
   'Otros'
 ];
+
+function setMovementModalType(type, preferredCategory = null) {
+  const isIncome = type === 'income';
+  const isEdit = Boolean(document.getElementById('exp-id').value);
+  document.getElementById('exp-type').value = isIncome ? 'income' : 'expense';
+  document.querySelectorAll('[data-mov-type]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.movType === (isIncome ? 'income' : 'expense'));
+  });
+
+  const catSelect = document.getElementById('exp-category');
+  const cats = isIncome ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  catSelect.innerHTML = cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  if (preferredCategory && cats.includes(preferredCategory)) {
+    catSelect.value = preferredCategory;
+  }
+
+  document.getElementById('exp-supplier-label').textContent = isIncome
+    ? 'Cliente / Origen'
+    : 'Proveedor / Destinatario';
+  document.getElementById('exp-status-group').hidden = isIncome;
+  document.getElementById('exp-due-date-group').hidden = isIncome;
+  if (isIncome) {
+    document.getElementById('exp-status').value = 'paid';
+  }
+
+  document.getElementById('modal-expense-title').textContent = isEdit
+    ? (isIncome ? 'Editar Ingreso' : 'Editar Gasto / Deuda')
+    : 'Registrar Movimiento';
+  document.getElementById('btn-exp-submit').textContent = isEdit
+    ? 'Guardar Cambios'
+    : (isIncome ? 'Guardar Ingreso' : 'Guardar Gasto');
+}
 
 window.openExpenseModal = function openExpenseModal(expId = null, defaultType = 'expense') {
   const form = document.getElementById('form-expense');
@@ -1771,27 +1864,18 @@ window.openExpenseModal = function openExpenseModal(expId = null, defaultType = 
   const resolvedType = existing?.type || defaultType || 'expense';
   const isIncome = resolvedType === 'income';
 
-  document.getElementById('exp-type').value = resolvedType;
-  const catSelect = document.getElementById('exp-category');
-  const cats = isIncome ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-  catSelect.innerHTML = cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  document.getElementById('exp-id').value = existing ? String(existing.id) : '';
+  setMovementModalType(resolvedType, existing?.category || null);
 
   if (existing) {
-    document.getElementById('modal-expense-title').textContent = isIncome ? 'Editar Ingreso' : 'Editar Gasto / Deuda';
-    document.getElementById('btn-exp-submit').textContent = 'Guardar Cambios';
-    document.getElementById('exp-id').value = String(existing.id);
     document.getElementById('exp-description').value = existing.description || '';
-    document.getElementById('exp-category').value = cats.includes(existing.category) ? existing.category : cats[0];
-    document.getElementById('exp-amount').value = existing.amount ?? '';
+    document.getElementById('exp-amount').value = existing.amount != null ? roundWholeUp(existing.amount) : '';
     document.getElementById('exp-supplier').value = existing.supplier || '';
     document.getElementById('exp-status').value = isIncome ? 'paid' : (existing.status || 'pending');
     document.getElementById('exp-due-date').value = existing.due_date || '';
     document.getElementById('exp-method').value = existing.payment_method || 'Transferencia';
     extra.hidden = false;
   } else {
-    document.getElementById('modal-expense-title').textContent = isIncome ? 'Nuevo Ingreso Extra' : 'Nuevo Gasto / Deuda';
-    document.getElementById('btn-exp-submit').textContent = isIncome ? 'Guardar Ingreso' : 'Guardar Gasto';
-    document.getElementById('exp-id').value = '';
     document.getElementById('exp-status').value = isIncome ? 'paid' : 'pending';
     document.getElementById('exp-due-date').value = '';
     extra.hidden = true;
@@ -1857,7 +1941,9 @@ function setupEvents() {
   document.getElementById('btn-new-sale-top').addEventListener('click', () => openNewSaleModal());
   document.getElementById('btn-new-expense-top').addEventListener('click', () => openExpenseModal(null, 'expense'));
   document.getElementById('btn-new-repair-top').addEventListener('click', () => openRepairModal());
-  document.getElementById('btn-new-income').addEventListener('click', () => openExpenseModal(null, 'income'));
+  document.querySelectorAll('[data-mov-type]').forEach((btn) => {
+    btn.addEventListener('click', () => setMovementModalType(btn.dataset.movType));
+  });
   document.getElementById('btn-home-goto-weekly').addEventListener('click', () => switchView('weekly'));
   document.getElementById('btn-home-goto-expenses').addEventListener('click', () => switchView('expenses'));
   document.getElementById('btn-home-goto-repairs').addEventListener('click', () => switchView('repairs'));
@@ -1913,7 +1999,6 @@ function setupEvents() {
       renderExpensesView();
     });
   });
-  document.getElementById('expenses-category-filter').addEventListener('change', renderExpensesView);
   document.getElementById('expenses-search').addEventListener('input', renderExpensesView);
 
   // Modal close buttons & backdrop click

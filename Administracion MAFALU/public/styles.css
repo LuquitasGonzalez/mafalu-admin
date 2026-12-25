@@ -1983,6 +1983,128 @@ input:focus, select:focus, textarea:focus {
   font-weight: 680;
 }
 
+.finance-monthly-panel {
+  margin-bottom: 20px;
+}
+
+.finance-charts-bottom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 20px;
+  align-items: stretch;
+}
+
+.finance-flow-body {
+  display: grid;
+  grid-template-columns: 165px 1fr;
+  gap: 20px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.donut-chart-wrap {
+  position: relative;
+  width: 165px;
+  height: 165px;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+}
+
+.donut-chart-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.donut-chart-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  padding: 18px;
+}
+
+.donut-center-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.donut-center-value {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--navy-deep);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  margin-top: 2px;
+}
+
+.flow-legend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+}
+
+.flow-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+  margin-right: 6px;
+}
+
+.flow-label-wrap {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.movement-type-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(242, 246, 253, 0.85);
+  border: 1px solid var(--border);
+}
+
+.movement-type-label {
+  font-size: 13px;
+  font-weight: 720;
+  color: var(--navy-deep);
+}
+
+.status-method-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-align: center;
+  width: 100%;
+}
+
+#expenses-list th,
+#expenses-list td {
+  text-align: center;
+}
+
+#expenses-list td .card-actions {
+  justify-content: center;
+}
+
 /* Expenses Layout & Breakdown */
 .expenses-layout {
   display: grid;
@@ -2214,6 +2336,7 @@ td strong,
   .home-summary-strip,
   .expenses-layout,
   .finance-charts-grid,
+  .finance-charts-bottom-grid,
   .finance-breakdown-split,
   .sale-wizard-grid,
   .settings-grid {
@@ -2249,6 +2372,7 @@ td strong,
   }
   .form-row,
   .form-row-3,
+  .finance-flow-body,
   .detail-meta-grid,
   .repairs-gallery-grid {
     grid-template-columns: 1fr;

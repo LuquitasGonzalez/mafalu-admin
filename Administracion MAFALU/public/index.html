@@ -67,7 +67,7 @@
         </div>
         <div class="topbar-actions">
           <button class="btn btn-secondary" id="btn-new-repair-top">+ Nueva Reparación</button>
-          <button class="btn btn-secondary" id="btn-new-expense-top">+ Nuevo Gasto</button>
+          <button class="btn btn-secondary" id="btn-new-expense-top">+ Registrar Movimiento</button>
           <button class="btn btn-primary" id="btn-new-sale-top">+ Nueva Venta</button>
         </div>
       </header>
@@ -237,39 +237,18 @@
           </div>
         </div>
 
-        <div class="finance-charts-grid">
-          <div class="panel panel-padded">
-            <div class="finance-chart-header">
-              <div>
-                <h2>Ingresos vs. Gastos</h2>
-                <p class="muted-small">Evolución mensual (últimos 6 meses en ARS)</p>
-              </div>
-              <div class="chart-legend">
-                <span class="legend-item"><span class="legend-dot legend-income"></span> Ingresos</span>
-                <span class="legend-item"><span class="legend-dot legend-expense"></span> Gastos</span>
-              </div>
+        <div class="panel panel-padded finance-monthly-panel">
+          <div class="finance-chart-header">
+            <div>
+              <h2>Ingresos vs. Gastos</h2>
+              <p class="muted-small">Evolución mensual (últimos 6 meses en ARS)</p>
             </div>
-            <div id="finance-monthly-chart" class="finance-monthly-chart"></div>
-          </div>
-
-          <div class="panel panel-padded">
-            <div class="finance-chart-header">
-              <div>
-                <h2>Resumen Finanzas</h2>
-                <p class="muted-small">De dónde ingresa y en qué se gasta el dinero</p>
-              </div>
-            </div>
-            <div class="finance-breakdown-split">
-              <div>
-                <div class="breakdown-section-title">Ingresos por origen</div>
-                <div id="finance-income-breakdown" class="expenses-breakdown-list"></div>
-              </div>
-              <div>
-                <div class="breakdown-section-title">Gastos por categoría</div>
-                <div id="expenses-breakdown" class="expenses-breakdown-list"></div>
-              </div>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="legend-dot legend-income"></span> Ingresos</span>
+              <span class="legend-item"><span class="legend-dot legend-expense"></span> Gastos</span>
             </div>
           </div>
+          <div id="finance-monthly-chart" class="finance-monthly-chart"></div>
         </div>
 
         <div class="panel">
@@ -284,25 +263,32 @@
               </div>
             </div>
             <div class="toolbar-right">
-              <select id="expenses-category-filter" class="input-select">
-                <option value="all">Todas las categorías</option>
-                <option value="Ventas / Cuotas">Ventas / Cuotas</option>
-                <option value="Reparaciones">Reparaciones</option>
-                <option value="Repuestos / Insumos">Repuestos / Insumos</option>
-                <option value="Servicios">Servicios (Luz, Agua, Gas, Internet)</option>
-                <option value="Alquiler">Alquiler</option>
-                <option value="Sueldos">Sueldos</option>
-                <option value="Impuestos / AFIP">Impuestos / AFIP</option>
-                <option value="Maquinarias">Maquinarias</option>
-                <option value="Combustible/Camionetas">Combustible/Camionetas</option>
-                <option value="Herramientas / Mantenimiento">Herramientas / Mantenimiento</option>
-                <option value="Otros">Otros</option>
-              </select>
               <input type="search" class="input-search" id="expenses-search" placeholder="Buscar movimiento..." />
-              <button type="button" class="btn btn-success btn-sm" id="btn-new-income">+ Nuevo Ingreso</button>
             </div>
           </div>
           <div id="expenses-list" class="table-wrap"></div>
+        </div>
+
+        <div class="finance-charts-bottom-grid">
+          <div class="panel panel-padded">
+            <div class="finance-chart-header">
+              <div>
+                <h2>Ingresos</h2>
+                <p class="muted-small">Distribución de ingresos por origen</p>
+              </div>
+            </div>
+            <div id="finance-income-breakdown" class="finance-flow-body"></div>
+          </div>
+
+          <div class="panel panel-padded">
+            <div class="finance-chart-header">
+              <div>
+                <h2>Gastos</h2>
+                <p class="muted-small">Distribución de gastos y deudas por categoría</p>
+              </div>
+            </div>
+            <div id="expenses-breakdown" class="finance-flow-body"></div>
+          </div>
         </div>
       </section>
 
@@ -504,11 +490,11 @@
                 </div>
                 <div class="form-group">
                   <label for="sale-total">Precio total *</label>
-                  <input type="number" id="sale-total" min="1" step="0.01" placeholder="1800000" required />
+                  <input type="number" id="sale-total" min="1" step="1" placeholder="1800000" required />
                 </div>
                 <div class="form-group" id="sale-down-payment-group">
                   <label for="sale-down-payment">Entrega / Seña inicial</label>
-                  <input type="number" id="sale-down-payment" min="0" step="0.01" value="0" />
+                  <input type="number" id="sale-down-payment" min="0" step="1" value="0" />
                 </div>
               </div>
               <div id="sale-installments-fields">
@@ -593,7 +579,7 @@
         <div id="pay-info-box" class="info-banner"></div>
         <div class="form-group">
           <label for="pay-amount">Monto cobrado *</label>
-          <input type="number" id="pay-amount" step="0.01" min="0" required />
+          <input type="number" id="pay-amount" step="1" min="0" required />
         </div>
         <div class="form-group">
           <label for="pay-date">Fecha de cobro *</label>
@@ -726,7 +712,7 @@
         <div class="form-row">
           <div class="form-group">
             <label for="repair-cost">Presupuesto / Costo</label>
-            <input type="number" id="repair-cost" min="0" step="0.01" value="0" />
+            <input type="number" id="repair-cost" min="0" step="1" value="0" />
           </div>
           <div class="form-group">
             <label for="repair-notes">Observaciones</label>
@@ -759,7 +745,7 @@
         <div class="form-row">
           <div class="form-group">
             <label for="repair-pay-amount">Monto abonado *</label>
-            <input type="number" id="repair-pay-amount" step="0.01" min="0.01" required />
+            <input type="number" id="repair-pay-amount" step="1" min="1" required />
           </div>
           <div class="form-group">
             <label for="repair-pay-date">Fecha de cobro *</label>
@@ -792,16 +778,23 @@
     </div>
   </div>
 
-  <!-- MODAL: EXPENSE FORM -->
+  <!-- MODAL: MOVEMENT FORM (GASTO / INGRESO) -->
   <div class="modal-backdrop" id="modal-expense" hidden>
     <div class="modal modal-md">
       <div class="modal-header">
-        <h2 id="modal-expense-title">Nuevo Gasto / Deuda</h2>
+        <h2 id="modal-expense-title">Registrar Movimiento</h2>
         <button class="modal-close" data-close-modal>&times;</button>
       </div>
       <form id="form-expense" class="modal-body form-stack">
         <input type="hidden" id="exp-id" />
         <input type="hidden" id="exp-type" value="expense" />
+        <div class="movement-type-switch">
+          <span class="movement-type-label">Tipo de movimiento</span>
+          <div class="segmented segmented-sm">
+            <button type="button" class="seg-btn active" data-mov-type="expense">↓ Gasto / Deuda</button>
+            <button type="button" class="seg-btn" data-mov-type="income">↑ Ingreso</button>
+          </div>
+        </div>
         <div class="form-row">
           <div class="form-group">
             <label for="exp-description">Concepto / Detalle *</label>
@@ -826,23 +819,23 @@
         <div class="form-row">
           <div class="form-group">
             <label for="exp-amount">Monto en pesos ($) *</label>
-            <input type="number" id="exp-amount" min="0.01" step="0.01" placeholder="50000" required />
+            <input type="number" id="exp-amount" min="1" step="1" placeholder="50000" required />
           </div>
           <div class="form-group">
-            <label for="exp-supplier">Proveedor / Destinatario</label>
+            <label for="exp-supplier" id="exp-supplier-label">Proveedor / Destinatario</label>
             <input type="text" id="exp-supplier" placeholder="Opcional" />
           </div>
         </div>
 
-        <div class="form-row form-row-3">
-          <div class="form-group">
+        <div class="form-row form-row-3" id="exp-payment-meta-row">
+          <div class="form-group" id="exp-status-group">
             <label for="exp-status">Estado</label>
             <select id="exp-status">
               <option value="pending">Por pagar (Deuda)</option>
               <option value="paid">Ya pagado</option>
             </select>
           </div>
-          <div class="form-group">
+          <div class="form-group" id="exp-due-date-group">
             <label for="exp-due-date">Vencimiento (opcional)</label>
             <input type="date" id="exp-due-date" />
           </div>
